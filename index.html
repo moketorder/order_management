@@ -5454,9 +5454,12 @@
                         _units = psUnitsOf(psAllItems().filter(it => psOpenAt(it.releaseAt) > _now || (Number(it.expireAt) || 0) > _now).map(it => it.key));   // [수정 2026-11-21] 지금 올라가 있는(마감 전) 일정도 (사장님 요청)
                         _units.sort((a, b) => Number(psItem(a[0]).releaseAt) - Number(psItem(b[0]).releaseAt));
                     } catch (e) { _units = []; }
+                    // [수정 2026-12-06] 일정 이름 기본값 = 달력 날짜 + 요일 ('12월 07일 월요일') — 마음에 안 들면 지우고 고친다 (사장님 요청)
+                    const _dn = new Date(day0 + 'T00:00'), _wk = ['일', '월', '화', '수', '목', '금', '토'][_dn.getDay()];
+                    const schName0 = (_dn.getMonth() + 1) + '월 ' + pad2(_dn.getDate()) + '일 ' + _wk + '요일';
                     const box = document.createElement('div'); box.id = 'src-day';
                     box.innerHTML = '<div class="in"><div class="t">노출일정에 일정 추가<small>' + (many ? rows.length + '개를 한 묶음으로 걸어요' : '이 상품에 일정을 걸어요') + '</small></div>' +
-                        (many ? '<label style="display:flex;flex-direction:column;gap:3px;font-size:12px;font-weight:800;color:#475569;">일정 이름<input type="text" id="src-sch-name" placeholder="예: 추석 선물세트" value="' + srcEsc(refs.length === 1 ? rows[0].p.name : '') + '"></label>' : '') +
+                        (many ? '<label style="display:flex;flex-direction:column;gap:3px;font-size:12px;font-weight:800;color:#475569;">일정 이름<input type="text" id="src-sch-name" placeholder="예: 추석 선물세트" value="' + srcEsc(schName0) + '"></label>' : '') +
                         fld('노출일', '<input type="date" id="src-sch-date" value="' + relVal.slice(0, 10) + '"><select id="src-sch-hour">' + psTimeOptsHtml(relVal) + '</select>') +
                         fld('마감', '<input type="date" id="src-sch-exp" value="' + expVal.slice(0, 10) + '"><select id="src-sch-exph">' + psExpOptsHtml(expVal) + '</select>') +
                         fld('픽업/배달일', '<input type="date" id="src-sch-pick" value="' + pick0 + '"' + (linked0 ? ' disabled style="background:#f1f5f9;color:#64748b;"' : '') + '>' +
