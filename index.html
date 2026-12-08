@@ -29571,6 +29571,7 @@ ${oneDay ? '' : ((!vs.visitDays && vs.days && vs.days[0] < VISIT_START)
         let salesMonthY = new Date().getFullYear();
         let salesMonthM = new Date().getMonth() + 1;
         let _salesRankingCache = [];
+        let _salesRankingCacheN = [];   // [신규 2026-12-08] 상품별 (코드|이름)
         let _salesDayCache = new Map();
         let _salesHourCache = new Map(); // [신규] 오늘 시간대별 매출(시각 hour → 금액)
         let salesUpcomingRange = 'today_after'; // 발주 집계 범위: today_after(오늘 포함 이후) | today_only(오늘만) | after_today(내일 이후)
@@ -29732,6 +29733,18 @@ ${oneDay ? '' : ((!vs.visitDays && vs.days && vs.days[0] < VISIT_START)
                 const H = window.__psHist || (typeof psHistBuild === 'function' ? psHistBuild() : []);
                 (H || []).forEach(h => { const n = new Set((h.rounds || []).map(r => r.pk || r.rid)).size; /* [수정 2026-12-08] 공구한 날(픽업일) 수로 센다 — 같은 코드 상품이 여럿이면 같은 날을 여러 번 셌다 (1++ 한우 63회) */ if (n) m.set(String(h.code), { rounds: n, per: Math.round((h.total || 0) / n), lastQty: Number((h.rounds[0] && h.rounds[0].stats && h.rounds[0].stats.qty) || 0),
                     lastPk: (h.rounds || []).map(r => String(r.pk || '')).filter(Boolean).sort().pop() || '' }); });   // [신규 2026-12-08] 마지막 공구(픽업)일 — '공구 뒤' 칸
+                /* [신규 2026-12-08] 상품별 보기 — 코드|상품 이름마다 공구한 날 수·마지막 공구일·판 개수 */
+                m.N = new Map();
+                (H || []).forEach(h => (h.rounds || []).forEach(r => {
+                    const nm = String(r.name || '').replace(/^\s*(\[[^\]]*\]\s*)+/, '').trim(); if (!nm) return;
+                    const key = String(h.code) + '|' + nm.replace(/\s+/g, '');
+                    const o = m.N.get(key) || { pks: new Set(), lastPk: '', total: 0 };
+                    const pk = String(r.pk || r.rid || ''); if (pk) o.pks.add(pk);
+                    if (r.pk && String(r.pk) > o.lastPk) o.lastPk = String(r.pk);
+                    o.total += Number((r.stats && r.stats.qty) || 0);
+                    m.N.set(key, o);
+                }));
+                m.N.forEach(o => { o.rounds = o.pks.size; o.per = o.rounds ? Math.round(o.total / o.rounds) : null; });
             } catch (e) { console.warn('공구 기록을 못 셌어요:', e); }
             try {
                 if (!Object.keys(gSoldOutAt || {}).length && !window.__srxSoLoading) { window.__srxSoLoading = true; gLoadSoldOut().then(() => { window.__srx = null; if (salesRankTab === 'product') renderSalesRanking(); }); }
@@ -31179,6 +31192,7 @@ ${oneDay ? '' : ((!vs.visitDays && vs.days && vs.days[0] < VISIT_START)
             const peopleSet = new Set();  // [신규] 순수 주문자 인원: 전화번호(숫자만) 기준 중복 제거
             const custRankMap = new Map(); // [신규] 재주문 손님 순위용: 사람 → {name, phone, days(횟수), amount}
             const itemMap = new Map();
+            const itemMapN = new Map();   // [신규 2026-12-08] 상품별 — 같은 코드라도 상품 이름마다 따로 (사장님 요청)
             const dayMap = new Map();
             const hourMap = new Map(); // [신규] 오늘 시간대별 매출: 주문시각(timestamp) 시(hour) → 금액
             inRange.forEach(o => {
@@ -31218,6 +31232,15 @@ ${oneDay ? '' : ((!vs.visitDays && vs.days && vs.days[0] < VISIT_START)
                 // [신규 2026-10-23] 상품 순위 거르기용 — 상품마다 판매 종류와 픽업·배달별 수량·금액
                 if (!im.cat) im.cat = _bk;
                 if (isDeliveryO) { im.dq = (im.dq || 0) + q; im.da = (im.da || 0) + amt; } else { im.pq = (im.pq || 0) + q; im.pa = (im.pa || 0) + amt; }
+                {   // [신규 2026-12-08] 상품별 — 코드 + 상품 이름(앞 [..] 딱지·띄어쓰기 뺀 것)으로 묶는다
+                    const _nm = rawNm.replace(/^\s*(\[[^\]]*\]\s*)+/, '').trim() || rawNm, _cd = String(o.productCode || '').trim();
+                    const _nk = _cd + '|' + _nm.replace(/\s+/g, '');
+                    if (!itemMapN.has(_nk)) itemMapN.set(_nk, { qty: 0, amount: 0, name: _nm, code: _cd, cat: _bk, last: '' });
+                    const ni = itemMapN.get(_nk); ni.qty += q; ni.amount += amt;
+                    if (isDeliveryO) { ni.dq = (ni.dq || 0) + q; ni.da = (ni.da || 0) + amt; } else { ni.pq = (ni.pq || 0) + q; ni.pa = (ni.pa || 0) + amt; }
+                    if (!ni.buy) ni.buy = new Map(); let _nb = ni.buy.get(_pk2); if (!_nb) { _nb = new Set(); ni.buy.set(_pk2, _nb); } _nb.add(_cdk);
+                    { const _ld = (_cdd && !isNaN(_cdd.getTime())) ? `${_cdd.getFullYear()}-${String(_cdd.getMonth() + 1).padStart(2, "0")}-${String(_cdd.getDate()).padStart(2, "0")}` : ""; if (_ld > ni.last) ni.last = _ld; }   // 마지막 주문일 (쉰 날)
+                }
                 catAmt[_bk] += amt;
                 catCnt[_bk] += 1;
                 catQty[_bk] += q;
@@ -31284,6 +31307,7 @@ ${oneDay ? '' : ((!vs.visitDays && vs.days && vs.days[0] < VISIT_START)
                 + _bar(_seg(deliveredPct, '#059669', '배달') + _seg(pickupPct, '#7c3aed', '픽업'));
 
             _salesRankingCache = [...itemMap.entries()];
+            _salesRankingCacheN = [...itemMapN.entries()];
             _salesCustRankCache = [...custRankMap.values()].map(v => ({ name: v.name, phone: v.phone, count: v.days.size, amount: v.amount }));
             renderSalesRanking();
 
@@ -32176,7 +32200,8 @@ ${oneDay ? '' : ((!vs.visitDays && vs.days && vs.days[0] < VISIT_START)
             const chips = document.getElementById('sales-rank-chips');
             // [수정 2026-10-24] '종류' 단추는 지웠다 — 위 분류 단추(전체·과일·공동구매·사다드림·상시판매)와 겹친다 (사장님 요청). 받기는 그대로
             salesRankF.cat = salesCategoryFilter || 'all';   // 순위 표는 위 분류를 따른다
-            if (chips) chips.innerHTML = lab('받기') + chipW('m', 'all', '전체') + chipW('m', 'pickup', '🏠 픽업') + chipW('m', 'delivery', '🛵 배달');
+            if (!salesRankF.by) salesRankF.by = 'code';   // [신규 2026-12-08] 코드별 / 상품별
+            if (chips) chips.innerHTML = lab('보기') + chipW('by', 'code', '코드별') + chipW('by', 'name', '상품별') + lab('받기', 8) + chipW('m', 'all', '전체') + chipW('m', 'pickup', '🏠 픽업') + chipW('m', 'delivery', '🛵 배달');
             /* [신규 2026-11-16] 공구 횟수 거르기 (사장님 요청) — 1회당 칸 밑의 'n회'(전체 기간 공구 횟수)로 거른다 */
             if (salesRankF.r == null) salesRankF.r = 0;
             let rc = document.getElementById('sales-rank-rchips');
@@ -32311,7 +32336,16 @@ ${oneDay ? '' : ((!vs.visitDays && vs.days && vs.days[0] < VISIT_START)
             /* [수정 2026-11-16] 이름 칸 — 상품명 대신 이름표 + 코드 (사장님 요청). 이름표가 없는 코드는 코드만.
                코드를 못 찾아 이름으로 묶인 옛 줄만 예전처럼 상품명을 쓴다. */
             const _lbls = (typeof gCodeLabels !== 'undefined' && gCodeLabels) || {};
-            const list = (_salesRankingCache || []).map(([k, v]) => { const sp = SP.get(k) || null;
+            /* [신규 2026-12-08] 코드별 / 상품별 보기 (사장님 요청 — 코드 하나에 상품이 여럿인 것). 상품별은 같은 코드라도 상품 이름마다 한 줄 */
+            const _dAgo = pk => { if (!pk) return null; const [y, mo, d] = String(pk).split('-').map(Number); return Math.round((salesTodayMidnight() - new Date(y, mo - 1, d)) / 86400000); };
+            const list = (salesRankF.by === 'name' ? (_salesRankingCacheN || []).map(([k, v]) => {
+                const xr = (XR.N && (XR.N.get(String(v.code) + '|' + String(v.name).replace(/\s+/g, '')) || XR.N.get(String(psSafeId(v.code)) + '|' + String(v.name).replace(/\s+/g, '')))) || {};
+                return { k, sp: null, isCode: false, byN: true, code: v.code, lbl: '', pname: v.name, name: v.name, cat: v.cat || 'other',
+                    qty: F.m === 'pickup' ? (v.pq || 0) : F.m === 'delivery' ? (v.dq || 0) : v.qty,
+                    amount: F.m === 'pickup' ? (v.pa || 0) : F.m === 'delivery' ? (v.da || 0) : v.amount,
+                    idle: _dAgo(v.last), rep: v.buy ? [...v.buy.values()].filter(s => s.size >= 2).length : 0,
+                    per: xr.per ?? null, rounds: xr.rounds || 0, sold: null, rate: null, gbLast: xr.lastPk || '', gbIdle: _dAgo(xr.lastPk) }; })
+            : (_salesRankingCache || []).map(([k, v]) => { const sp = SP.get(k) || null;
                 const isCode = /^[A-Za-z]+\d+$/.test(String(k)), lbl = isCode ? String(_lbls[k] || '').trim() : '';
                 return { k, sp, isCode, lbl, pname: String(v.name || ''), name: isCode ? (lbl || String(k)) : (v.name || k), cat: v.cat || 'other',
                     qty: F.m === 'pickup' ? (v.pq || 0) : F.m === 'delivery' ? (v.dq || 0) : v.qty,
@@ -32322,7 +32356,7 @@ ${oneDay ? '' : ((!vs.visitDays && vs.days && vs.days[0] < VISIT_START)
                     sold: (XR.get(String(psSafeId(k))) || {}).soldH ?? null,
                     rate: (XR.get(String(psSafeId(k))) || {}).rate ?? null,
                     gbLast: (XR.get(String(psSafeId(k))) || {}).lastPk || '',
-                    gbIdle: (() => { const pk = (XR.get(String(psSafeId(k))) || {}).lastPk; if (!pk) return null; const [y, mo, d] = pk.split('-').map(Number); return Math.round((salesTodayMidnight() - new Date(y, mo - 1, d)) / 86400000); })() }; })
+                    gbIdle: (() => { const pk = (XR.get(String(psSafeId(k))) || {}).lastPk; if (!pk) return null; const [y, mo, d] = pk.split('-').map(Number); return Math.round((salesTodayMidnight() - new Date(y, mo - 1, d)) / 86400000); })() }; }))
                 .filter(r => (F.cat === 'all' || r.cat === F.cat) && (F.m === 'all' || r.qty > 0 || r.amount !== 0)
                     && (!F.rMin || r.rounds >= F.rMin) && (!F.rMax || r.rounds <= F.rMax)
                     /* [신규 2026-11-16] 공구 횟수 */ && (!fq || (String(r.name) + String(r.k) + String(r.pname || '')).replace(/\s/g, '').toLowerCase().includes(fq)));
@@ -32339,9 +32373,9 @@ ${oneDay ? '' : ((!vs.visitDays && vs.days && vs.days[0] < VISIT_START)
                 const idleTxt = r.idle === null ? '-' : r.idle <= 0 ? '오늘' : r.idle + '일';
                 const idleCol = r.idle === null ? '#cbd5e1' : r.idle >= 30 ? '#c2410c' : r.idle >= 14 ? '#d97706' : '#64748b';
                 return `
-                <tr onclick="salesRankToggle(window.__rankKeys[${i}])" style="cursor:pointer; ${open ? 'background:#f8fafc;' : ''}" title="눌러서 발주 텀·주별 매출 보기">
+                <tr ${r.byN ? '' : `onclick="salesRankToggle(window.__rankKeys[${i}])" style="cursor:pointer; ${open ? 'background:#f8fafc;' : ''}" title="눌러서 발주 텀·주별 매출 보기"`}>
                     <td style="padding:8px; font-weight:800; color:${i < 3 ? '#d97706' : '#94a3b8'}; vertical-align:top;">${i + 1}</td>
-                    <td style="padding:8px;">${open ? '▾ ' : ''}${!r.isCode ? E(r.name) : r.lbl ? `${E(r.lbl)}<span style="margin-left:6px; font-size:12px; font-weight:800; color:#64748b;" title="상품 코드 — 이 코드로 묶어 셉니다">${E(r.k)}</span>` : `<span style="font-weight:800;" title="상품 코드 — 이름표가 없어요">${E(r.k)}</span>${(r.pname && r.pname !== String(r.k)) ? `<span style="margin-left:6px; font-size:12px; font-weight:600; color:#94a3b8;" title="이름표가 없어 상품명을 대신 보여 줍니다">${E(r.pname)}</span>` : ''}`}${sub}</td>
+                    <td style="padding:8px;">${open ? '▾ ' : ''}${!r.isCode ? E(r.name) + (r.byN && r.code ? `<span style="margin-left:6px; font-size:12px; font-weight:800; color:#64748b;">${E(r.code)}</span>` : '') : r.lbl ? `${E(r.lbl)}<span style="margin-left:6px; font-size:12px; font-weight:800; color:#64748b;" title="상품 코드 — 이 코드로 묶어 셉니다">${E(r.k)}</span>` : `<span style="font-weight:800;" title="상품 코드 — 이름표가 없어요">${E(r.k)}</span>${(r.pname && r.pname !== String(r.k)) ? `<span style="margin-left:6px; font-size:12px; font-weight:600; color:#94a3b8;" title="이름표가 없어 상품명을 대신 보여 줍니다">${E(r.pname)}</span>` : ''}`}${sub}</td>
                     <td style="padding:8px; text-align:right; font-weight:800; white-space:nowrap; vertical-align:top; color:${r.rounds ? '#0f766e' : '#cbd5e1'};" title="공구 연 횟수 (전체 기간)">${r.rounds ? r.rounds + '회' : '-'}</td>
                     <td style="padding:8px; text-align:right; font-weight:800; white-space:nowrap; vertical-align:top;">${r.qty.toLocaleString()}개</td>
                     <td style="padding:8px; text-align:right; white-space:nowrap; vertical-align:top;">${r.amount.toLocaleString()}원</td>
