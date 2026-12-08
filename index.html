@@ -29730,7 +29730,8 @@ ${oneDay ? '' : ((!vs.visitDays && vs.days && vs.days[0] < VISIT_START)
             const m = new Map();
             try {
                 const H = window.__psHist || (typeof psHistBuild === 'function' ? psHistBuild() : []);
-                (H || []).forEach(h => { const n = (h.rounds || []).length; if (n) m.set(String(h.code), { rounds: n, per: Math.round((h.total || 0) / n), lastQty: Number((h.rounds[0] && h.rounds[0].stats && h.rounds[0].stats.qty) || 0) }); });
+                (H || []).forEach(h => { const n = (h.rounds || []).length; if (n) m.set(String(h.code), { rounds: n, per: Math.round((h.total || 0) / n), lastQty: Number((h.rounds[0] && h.rounds[0].stats && h.rounds[0].stats.qty) || 0),
+                    lastPk: (h.rounds || []).map(r => String(r.pk || '')).filter(Boolean).sort().pop() || '' }); });   // [신규 2026-12-08] 마지막 공구(픽업)일 — '공구 뒤' 칸
             } catch (e) { console.warn('공구 기록을 못 셌어요:', e); }
             try {
                 if (!Object.keys(gSoldOutAt || {}).length && !window.__srxSoLoading) { window.__srxSoLoading = true; gLoadSoldOut().then(() => { window.__srx = null; if (salesRankTab === 'product') renderSalesRanking(); }); }
@@ -31062,6 +31063,20 @@ ${oneDay ? '' : ((!vs.visitDays && vs.days && vs.days[0] < VISIT_START)
         /* [신규 2026-10-24] 년 단위만 여러 해를 함께 고른다 (사장님 요청 — 세 통계 모두 같게. 다른 단위는 하나만)
            salesYearIdxs = 고른 해의 올해로부터 거리들 (null 이면 salesUnitIdx 하나). 기간은 가장 이른 해 1/1 ~ 가장 늦은 해 12/31 */
         var salesYearIdxs = null;
+        // [신규 2026-12-08] '전체' 단추 — 기록이 있는 모든 해 (올해 기준 몇 해 전인지 번호로)
+        function salesAllYearIdxs() {
+            const ty = salesTodayMidnight().getFullYear(), ys = new Set([ty]);
+            try { getSalesSourceOrders().forEach(o => { const d = salesOrderDate(o); if (d && !isNaN(d.getTime()) && d.getFullYear() >= 2000) ys.add(d.getFullYear()); }); } catch (e) { }
+            return [...ys].map(y => ty - y).sort((a, b) => a - b);
+        }
+        function salesIsAll() { if (salesUnit !== 'year') return false; const all = salesAllYearIdxs(), cur = new Set(salesYearSel()); return all.length > 1 ? all.every(i => cur.has(i)) : !!window.__salesAllOn; }
+        function setSalesAll() {
+            custTrendAll = false;
+            salesUnit = 'year'; salesPeriod = 'year'; salesTrendUnitOverride = null;
+            salesYearIdxs = salesAllYearIdxs(); salesUnitIdx = salesYearIdxs[0] || 0; window.__salesAllOn = true;
+            buildSalesPeriodTabs();
+            renderSalesStatus();
+        }
         function salesYearSel() { return (salesYearIdxs && salesYearIdxs.length) ? salesYearIdxs : [salesUnitIdx || 0]; }
         function setSalesYearToggle(i) {
             i = parseInt(i) || 0;
@@ -31095,7 +31110,10 @@ ${oneDay ? '' : ((!vs.visitDays && vs.days && vs.days[0] < VISIT_START)
             // 1줄: 단위 버튼 (균등 분배)
             const units = [['day','일'],['week','주'],['month','월'],['quarter','분기'],['year','년']];
             const ubtn = (u, label) => `<button type="button" onclick="setSalesUnit('${u}')" class="sales-toggle-btn${salesUnit===u?' active':''}" style="flex:1 1 0; min-width:0; padding-left:3px; padding-right:3px; font-size:12px; white-space:nowrap;">${label}</button>`;
-            row1.innerHTML = units.map(([u,l]) => ubtn(u, l)).join('');
+            row1.innerHTML = units.map(([u,l]) => ubtn(u, l)).join('')
+                /* [신규 2026-12-08] 전체 — 기록이 있는 모든 해를 한꺼번에 (사장님 요청). '년'에서 모든 해를 고른 것과 같다 */
+                + `<button type="button" onclick="setSalesAll()" class="sales-toggle-btn${salesIsAll() ? ' active' : ''}" style="flex:1 1 0; min-width:0; padding-left:3px; padding-right:3px; font-size:12px;">전체</button>`;
+            if (salesIsAll()) row1.querySelectorAll('.sales-toggle-btn').forEach(b => { if (b.textContent.trim() === '년') b.classList.remove('active'); });
             const cr = document.getElementById('sales-custom-range'); if (cr) cr.style.display = 'none';
             // 2줄: 인스턴스 버튼 (오늘은 비움, 나머지는 가로 스크롤)
             // [수정 2026-10-24] 고객 통계에만 있던 줄 끝 '전체'는 뺐다 — 세 통계를 같게, 넓게 보려면 년에서 여러 해를 고른다 (사장님 요청)
@@ -32276,12 +32294,13 @@ ${oneDay ? '' : ((!vs.visitDays && vs.days && vs.days[0] < VISIT_START)
             const cols = [
                 { key:'_idx', label:'#', align:'left', sortable:false },
                 { key:'name', label:'상품명', align:'left' },
+                { key:'rounds', label:'공구', align:'right' },   // [신규 2026-12-08] 공구 횟수 (전체 기간) — 사장님 요청
                 { key:'qty', label:'판매수량', align:'right' },
                 { key:'amount', label:'판매액', align:'right' },
                 // [신규 2026-11-16] 인기 기준 (사장님 요청) — 공구 1회당 판매량 · 재구매 손님 수 · 빨리 소진(올라가고 품절까지 걸린 시간)
                 { key:'per', label:'1회당', align:'right' },
                 { key:'rep', label:'재구매', align:'right' },
-                { key:'rate', label:'소진율', align:'right' },
+                { key:'gbIdle', label:'공구 뒤', align:'right' },   // [수정 2026-12-08] 소진율 → 마지막 공구일부터 지난 날수 (사장님 요청)
                 { key:'idle', label:'쉰 날', align:'right' }
             ];
             const XR = salesRankExtra();
@@ -32301,14 +32320,16 @@ ${oneDay ? '' : ((!vs.visitDays && vs.days && vs.days[0] < VISIT_START)
                     rep: v.buy ? [...v.buy.values()].filter(s => s.size >= 2).length : 0,
                     per: (XR.get(String(psSafeId(k))) || {}).per ?? null, rounds: (XR.get(String(psSafeId(k))) || {}).rounds || 0,
                     sold: (XR.get(String(psSafeId(k))) || {}).soldH ?? null,
-                    rate: (XR.get(String(psSafeId(k))) || {}).rate ?? null }; })
+                    rate: (XR.get(String(psSafeId(k))) || {}).rate ?? null,
+                    gbLast: (XR.get(String(psSafeId(k))) || {}).lastPk || '',
+                    gbIdle: (() => { const pk = (XR.get(String(psSafeId(k))) || {}).lastPk; if (!pk) return null; const [y, mo, d] = pk.split('-').map(Number); return Math.round((salesTodayMidnight() - new Date(y, mo - 1, d)) / 86400000); })() }; })
                 .filter(r => (F.cat === 'all' || r.cat === F.cat) && (F.m === 'all' || r.qty > 0 || r.amount !== 0)
                     && (!F.rMin || r.rounds >= F.rMin) && (!F.rMax || r.rounds <= F.rMax)
                     /* [신규 2026-11-16] 공구 횟수 */ && (!fq || (String(r.name) + String(r.k) + String(r.pname || '')).replace(/\s/g, '').toLowerCase().includes(fq)));
             const s = salesRankSort;
             list.sort((a, b) => s.key === 'name' ? salesCmpStr(a.name, b.name, s.dir) : (salesCmpNum(a[s.key], b[s.key], s.dir) || (s.key === 'rate' ? salesCmpNum(a.sold, b.sold, 'asc') : 0)));   // [수정 2026-11-16] 소진율이 같으면 빨리 품절된 것이 위
             { const c = document.getElementById('sales-rank-count'); if (c) c.textContent = list.length + '개 상품'; }
-            if (list.length === 0){ rtbody.innerHTML = `<tr><td colspan="8" style="padding:16px; text-align:center; color:var(--text-sub);">${(F.cat !== 'all' || F.m !== 'all' || F.rMin || F.rMax || fq) ? '조건에 맞는 상품이 없습니다.' : '해당 기간 판매 내역이 없습니다.'}</td></tr>`; return; }
+            if (list.length === 0){ rtbody.innerHTML = `<tr><td colspan="9" style="padding:16px; text-align:center; color:var(--text-sub);">${(F.cat !== 'all' || F.m !== 'all' || F.rMin || F.rMax || fq) ? '조건에 맞는 상품이 없습니다.' : '해당 기간 판매 내역이 없습니다.'}</td></tr>`; return; }
             const E = gEscapeHtml, wonS = n => n >= 10000 ? `${Math.round(n / 10000).toLocaleString()}만` : n.toLocaleString();
             window.__rankKeys = list.map(r => r.k);   // 줄을 누를 때 열쇠를 차례 번호로 찾는다 (이름에 따옴표가 있어도 안 깨지게)
             rtbody.innerHTML = list.slice(0, F.n > 0 ? F.n : list.length).map((r, i) => {
@@ -32321,14 +32342,15 @@ ${oneDay ? '' : ((!vs.visitDays && vs.days && vs.days[0] < VISIT_START)
                 <tr onclick="salesRankToggle(window.__rankKeys[${i}])" style="cursor:pointer; ${open ? 'background:#f8fafc;' : ''}" title="눌러서 발주 텀·주별 매출 보기">
                     <td style="padding:8px; font-weight:800; color:${i < 3 ? '#d97706' : '#94a3b8'}; vertical-align:top;">${i + 1}</td>
                     <td style="padding:8px;">${open ? '▾ ' : ''}${!r.isCode ? E(r.name) : r.lbl ? `${E(r.lbl)}<span style="margin-left:6px; font-size:12px; font-weight:800; color:#64748b;" title="상품 코드 — 이 코드로 묶어 셉니다">${E(r.k)}</span>` : `<span style="font-weight:800;" title="상품 코드 — 이름표가 없어요">${E(r.k)}</span>${(r.pname && r.pname !== String(r.k)) ? `<span style="margin-left:6px; font-size:12px; font-weight:600; color:#94a3b8;" title="이름표가 없어 상품명을 대신 보여 줍니다">${E(r.pname)}</span>` : ''}`}${sub}</td>
+                    <td style="padding:8px; text-align:right; font-weight:800; white-space:nowrap; vertical-align:top; color:${r.rounds ? '#0f766e' : '#cbd5e1'};" title="공구 연 횟수 (전체 기간)">${r.rounds ? r.rounds + '회' : '-'}</td>
                     <td style="padding:8px; text-align:right; font-weight:800; white-space:nowrap; vertical-align:top;">${r.qty.toLocaleString()}개</td>
                     <td style="padding:8px; text-align:right; white-space:nowrap; vertical-align:top;">${r.amount.toLocaleString()}원</td>
                     <td style="padding:8px; text-align:right; white-space:nowrap; vertical-align:top; font-weight:800; color:${r.per ? '#0f172a' : '#cbd5e1'};" title="${r.rounds ? '공구 ' + r.rounds + '번 · 1번에 평균 ' + r.per + '개 (전체 기간)' : '공구 기록 없음'}">${r.per ? r.per + '개' : '-'}${r.rounds ? `<div style="font-size:10.5px; font-weight:700; color:#94a3b8;">${r.rounds}회</div>` : ''}</td>
                     <td style="padding:8px; text-align:right; white-space:nowrap; vertical-align:top; font-weight:800; color:${r.rep ? '#7c3aed' : '#cbd5e1'};" title="이 기간에 이 상품을 다른 날 두 번 이상 산 손님 수">${r.rep ? r.rep + '명' : '-'}</td>
-                    <td style="padding:8px; text-align:right; white-space:nowrap; vertical-align:top; font-weight:800; color:${r.rate === null ? '#cbd5e1' : r.rate >= 100 ? '#dc2626' : r.rate >= 70 ? '#d97706' : '#64748b'};" title="마지막 공구에서 준비한 재고 중 팔린 비율 (판 개수 ÷ (판 개수 + 남은 재고))${r.sold !== null ? ' · 올라가고 ' + salesSoldTxt(r.sold) + ' 만에 품절' : ''}">${r.rate === null ? '-' : r.rate + '%'}${r.sold !== null ? `<div style="font-size:10.5px; font-weight:700; color:#94a3b8;">${salesSoldTxt(r.sold)} 만에 품절</div>` : ''}</td>
+                    <td style="padding:8px; text-align:right; white-space:nowrap; vertical-align:top; font-weight:800; color:${r.gbIdle === null ? '#cbd5e1' : r.gbIdle >= 60 ? '#c2410c' : r.gbIdle >= 28 ? '#d97706' : '#64748b'};" title="${r.gbLast ? '마지막 공구 픽업일 ' + r.gbLast : '공구 기록 없음'}">${r.gbIdle === null ? '-' : r.gbIdle < 0 ? '진행 중' : r.gbIdle === 0 ? '오늘' : r.gbIdle + '일'}</td>
                     <td style="padding:8px; text-align:right; white-space:nowrap; vertical-align:top; font-weight:800; color:${idleCol};" title="${sp ? '마지막 판 날 ' + sp.lastEnd : ''}">${idleTxt}</td>
                 </tr>` + (!open ? '' : `
-                <tr style="background:#f8fafc;"><td></td><td colspan="7" style="padding:0 8px 10px;">
+                <tr style="background:#f8fafc;"><td></td><td colspan="8" style="padding:0 8px 10px;">
                     ${/^[PFS]\d+$/.test(String(r.k)) ? `<div style="margin:2px 0 6px;"><button type="button" onclick="event.stopPropagation(); salesRankOpenProd(window.__rankKeys[${i}])" style="padding:4px 10px; border:1.5px solid #c7d2fe; background:#eef2ff; color:#4338ca; border-radius:8px; font-size:11.5px; font-weight:800; cursor:pointer;">🔍 상품 목록에서 보기 (${E(r.k)})</button></div>` : ''}
                     ${sp ? `<div style="font-size:11.5px; margin-bottom:4px;">${spPoTermChip(r.k)} <span style="color:#94a3b8; font-weight:700;">· 마지막 판 날 ${sp.lastEnd} · 판 날 ${sp.soldDays}일 (최근 ${spMonths}개월)</span></div>${spPoTimeline(r.k)}${spWeeklyChart(sp, (r.cat === 'group' || r.cat === 'sada') && window.__sstPosts ? (window.__sstPosts.get(String(psSafeId(r.k))) || window.__sstPosts.get(String(r.k)) || []) : [])}`
                           : `<div style="padding:8px 0; font-size:12px; color:#94a3b8; font-weight:700;">식별번호가 없는 상품이라 주별 그래프와 발주 텀을 못 셉니다.</div>`}
@@ -33039,7 +33061,7 @@ ${oneDay ? '' : ((!vs.visitDays && vs.days && vs.days[0] < VISIT_START)
         // [신규] 단위 선택(상단): 인덱스는 최근(0)으로 초기화
         function setSalesUnit(u){
             custTrendAll = false;   // [신규 2026-10-23] 기간을 새로 고르면 손님 추이도 그 기간 안으로
-            salesUnit = u; salesUnitIdx = 0; salesPeriod = u; salesYearIdxs = null;
+            salesUnit = u; salesUnitIdx = 0; salesPeriod = u; salesYearIdxs = null; window.__salesAllOn = false;
             salesTrendUnitOverride = null;
             buildSalesPeriodTabs();
             renderSalesStatus();
@@ -33047,7 +33069,7 @@ ${oneDay ? '' : ((!vs.visitDays && vs.days && vs.days[0] < VISIT_START)
         // [신규] 인스턴스 선택(하단)
         function setSalesUnitIdx(i){
             custTrendAll = false;
-            salesUnitIdx = parseInt(i) || 0; salesYearIdxs = null;
+            salesUnitIdx = parseInt(i) || 0; salesYearIdxs = null; window.__salesAllOn = false;
             buildSalesPeriodTabs();
             renderSalesStatus();
         }
