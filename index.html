@@ -29730,7 +29730,7 @@ ${oneDay ? '' : ((!vs.visitDays && vs.days && vs.days[0] < VISIT_START)
             const m = new Map();
             try {
                 const H = window.__psHist || (typeof psHistBuild === 'function' ? psHistBuild() : []);
-                (H || []).forEach(h => { const n = (h.rounds || []).length; if (n) m.set(String(h.code), { rounds: n, per: Math.round((h.total || 0) / n), lastQty: Number((h.rounds[0] && h.rounds[0].stats && h.rounds[0].stats.qty) || 0),
+                (H || []).forEach(h => { const n = new Set((h.rounds || []).map(r => r.pk || r.rid)).size; /* [수정 2026-12-08] 공구한 날(픽업일) 수로 센다 — 같은 코드 상품이 여럿이면 같은 날을 여러 번 셌다 (1++ 한우 63회) */ if (n) m.set(String(h.code), { rounds: n, per: Math.round((h.total || 0) / n), lastQty: Number((h.rounds[0] && h.rounds[0].stats && h.rounds[0].stats.qty) || 0),
                     lastPk: (h.rounds || []).map(r => String(r.pk || '')).filter(Boolean).sort().pop() || '' }); });   // [신규 2026-12-08] 마지막 공구(픽업)일 — '공구 뒤' 칸
             } catch (e) { console.warn('공구 기록을 못 셌어요:', e); }
             try {
