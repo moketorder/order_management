@@ -31240,6 +31240,7 @@ ${oneDay ? '' : ((!vs.visitDays && vs.days && vs.days[0] < VISIT_START)
                     if (isDeliveryO) { ni.dq = (ni.dq || 0) + q; ni.da = (ni.da || 0) + amt; } else { ni.pq = (ni.pq || 0) + q; ni.pa = (ni.pa || 0) + amt; }
                     if (!ni.buy) ni.buy = new Map(); let _nb = ni.buy.get(_pk2); if (!_nb) { _nb = new Set(); ni.buy.set(_pk2, _nb); } _nb.add(_cdk);
                     { const _ld = (_cdd && !isNaN(_cdd.getTime())) ? `${_cdd.getFullYear()}-${String(_cdd.getMonth() + 1).padStart(2, "0")}-${String(_cdd.getDate()).padStart(2, "0")}` : ""; if (_ld > ni.last) ni.last = _ld; }   // 마지막 주문일 (쉰 날)
+                    { const _pd = String(o.prodDate || "").trim(); if (/^\d{4}-\d{2}-\d{2}$/.test(_pd)) { if (!ni.pks) ni.pks = new Set(); ni.pks.add(_pd); ni.gbq = (ni.gbq || 0) + q; if (_pd > (ni.lastPk || "")) ni.lastPk = _pd; } }   // 공구한 날 = 주문에 적힌 상품 날짜 (상품별 보기)
                 }
                 catAmt[_bk] += amt;
                 catCnt[_bk] += 1;
@@ -32339,7 +32340,9 @@ ${oneDay ? '' : ((!vs.visitDays && vs.days && vs.days[0] < VISIT_START)
             /* [신규 2026-12-08] 코드별 / 상품별 보기 (사장님 요청 — 코드 하나에 상품이 여럿인 것). 상품별은 같은 코드라도 상품 이름마다 한 줄 */
             const _dAgo = pk => { if (!pk) return null; const [y, mo, d] = String(pk).split('-').map(Number); return Math.round((salesTodayMidnight() - new Date(y, mo - 1, d)) / 86400000); };
             const list = (salesRankF.by === 'name' ? (_salesRankingCacheN || []).map(([k, v]) => {
-                const xr = (XR.N && (XR.N.get(String(v.code) + '|' + String(v.name).replace(/\s+/g, '')) || XR.N.get(String(psSafeId(v.code)) + '|' + String(v.name).replace(/\s+/g, '')))) || {};
+                /* 공구 기록(일정) 이름은 주문 상품 이름과 다른 때가 많아(예: '모켓 단골가게 …'), 상품별은 주문에 적힌 상품 날짜로 센다 — 고른 기간 안 */
+                const _r = v.pks ? v.pks.size : 0;
+                const xr = { rounds: _r, per: _r ? Math.round((v.gbq || 0) / _r) : null, lastPk: v.lastPk || '' };
                 return { k, sp: null, isCode: false, byN: true, code: v.code, lbl: '', pname: v.name, name: v.name, cat: v.cat || 'other',
                     qty: F.m === 'pickup' ? (v.pq || 0) : F.m === 'delivery' ? (v.dq || 0) : v.qty,
                     amount: F.m === 'pickup' ? (v.pa || 0) : F.m === 'delivery' ? (v.da || 0) : v.amount,
