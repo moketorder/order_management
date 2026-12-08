@@ -5459,7 +5459,8 @@
                     const schName0 = (_dn.getMonth() + 1) + '월 ' + pad2(_dn.getDate()) + '일 ' + _wk + '요일';
                     const box = document.createElement('div'); box.id = 'src-day';
                     box.innerHTML = '<div class="in"><div class="t">노출일정에 일정 추가<small>' + (many ? rows.length + '개를 한 묶음으로 걸어요' : '이 상품에 일정을 걸어요') + '</small></div>' +
-                        (many ? '<label style="display:flex;flex-direction:column;gap:3px;font-size:12px;font-weight:800;color:#475569;">일정 이름<input type="text" id="src-sch-name" placeholder="예: 추석 선물세트" value="' + srcEsc(schName0) + '"></label>' : '') +
+                        /* [수정 2026-12-08] 하나만 걸 때도 일정 이름 칸 (사장님 요청) — 하나면 비워도 되고(비우면 상품 이름), 여럿이면 꼭 적는다 */
+                        '<label style="display:flex;flex-direction:column;gap:3px;font-size:12px;font-weight:800;color:#475569;">일정 이름' + (many ? '' : ' <span style="font-weight:700;color:#94a3b8;">(비우면 상품 이름)</span>') + '<input type="text" id="src-sch-name" placeholder="' + (many ? '예: 추석 선물세트' : srcEsc(rows[0].pname || rows[0].p.name || '')) + '" value="' + (many ? srcEsc(schName0) : '') + '"></label>' +
                         fld('노출일', '<input type="date" id="src-sch-date" value="' + relVal.slice(0, 10) + '"><select id="src-sch-hour">' + psTimeOptsHtml(relVal) + '</select>') +
                         fld('마감', '<input type="date" id="src-sch-exp" value="' + expVal.slice(0, 10) + '"><select id="src-sch-exph">' + psExpOptsHtml(expVal) + '</select>') +
                         fld('픽업/배달일', '<input type="date" id="src-sch-pick" value="' + pick0 + '"' + (linked0 ? ' disabled style="background:#f1f5f9;color:#64748b;"' : '') + '>' +
@@ -5561,7 +5562,7 @@
                         if (!pkv) { showToast('픽업/배달일을 골라 주세요'); return; }
                         const rel = new Date(dk + 'T' + hm).getTime(), exp = new Date(ek + 'T' + ehm).getTime();
                         if (exp <= rel) { showToast('마감은 노출보다 뒤여야 해요'); return; }
-                        const label = many ? String((document.getElementById('src-sch-name') || {}).value || '').trim() : '';
+                        const label = String((document.getElementById('src-sch-name') || {}).value || '').trim();   // [수정 2026-12-08] 하나일 때도 적은 이름을 쓴다
                         if (many && !label) { showToast('일정 이름을 적어 주세요'); return; }
                         const onsTab = i => String((box.querySelector('[data-ontab="' + i + '"]') || {}).value || '');
                         { const k = rows.findIndex((x, i) => onsOn[i] && !onsTab(i)); if (k >= 0) { showToast('🏪 상시판매 분류탭을 골라 주세요'); const s = box.querySelector('[data-ontab="' + k + '"]'); if (s) s.focus(); return; } }
