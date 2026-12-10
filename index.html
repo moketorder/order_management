@@ -5748,7 +5748,7 @@
                             const md2 = x => (x.getMonth() + 1) + '/' + x.getDate();
                             const lab = ws === wk0 ? '이번 주' : ws === wk1 ? '다음 주' : ws === srcAddDays(wk0, -7) ? '지난 주' : '';
                             // [신규 2026-10-19] 주마다 접기·펴기 (사장님 요청) — 접은 주는 날짜 칸을 숨기고 제목 줄에 상품 수만. 이 기기에 기억한다
-                            var _fold = srcWkFolded(ws), _n = 0;
+                            var _fold = srcWkFolded(ws, ws === wk0 || ws === wk1), _n = 0;
                             if (_fold) for (let i = 0; i < 5; i++) { const x = new Date(d); x.setDate(x.getDate() + i); const k = iso(x); _n += (byDate[k] || []).length; }
                             html += '<div class="src-cal-wkbar' + (ws === wk0 ? ' now' : ws === wk1 ? ' next' : '') + (_fold ? ' folded' : '') + '"><b>' + md2(d) + ' ~ ' + md2(fr) + '</b>' + (lab ? '<span>' + lab + '</span>' : '') +
                                 (_fold ? '<i>상품 ' + _n + '개 접힘</i>' : '') +
@@ -5774,11 +5774,21 @@
                     return html + '</div></div>';
                 }
                 /* [신규 2026-10-19] 소싱 달력 주 접기 — 접은 주의 월요일 날짜를 이 기기(localStorage)에 모아 둔다 */
-                function srcWkFoldSet() { try { return new Set(JSON.parse(localStorage.getItem('moket_src_wkfold') || '[]')); } catch (e) { return new Set(); } }
-                function srcWkFolded(ws) { return srcWkFoldSet().has(ws); }
+                /* [수정 2026-12-10] 이번 주·다음 주만 펴고 나머지는 기본으로 접는다 (사장님 요청).
+                   손으로 접거나 편 주만 기억한다 { 주시작일: true(접음)/false(폄) } — 예전 접은 목록(moket_src_wkfold)도 '접음'으로 이어 읽는다 */
+                function srcWkFoldMap() {
+                    let m = {};
+                    try { m = JSON.parse(localStorage.getItem('moket_src_wkfold2') || '{}') || {}; } catch (e) { m = {}; }
+                    try { (JSON.parse(localStorage.getItem('moket_src_wkfold') || '[]') || []).forEach(ws => { if (!(ws in m)) m[ws] = true; }); } catch (e) { }
+                    return m;
+                }
+                function srcWkFolded(ws, near) { const m = srcWkFoldMap(); return (ws in m) ? !!m[ws] : !near; }
                 function srcWkFoldToggle(ws) {
-                    const s = srcWkFoldSet(); if (s.has(ws)) s.delete(ws); else s.add(ws);
-                    try { localStorage.setItem('moket_src_wkfold', JSON.stringify([...s].sort().slice(-60))); } catch (e) { }
+                    const m = srcWkFoldMap();
+                    const wk0 = srcMonday(srcToday()), near = ws === wk0 || ws === srcAddDays(wk0, 7);
+                    const now = srcWkFolded(ws, near);
+                    if (!now === !near) delete m[ws]; else m[ws] = !now;   // 기본값으로 돌아가면 기억을 지운다 (다음 주가 이번 주가 돼도 알맞게 펴지게)
+                    try { const ks = Object.keys(m).sort().slice(-60); localStorage.setItem('moket_src_wkfold2', JSON.stringify(Object.fromEntries(ks.map(k => [k, m[k]])))); localStorage.removeItem('moket_src_wkfold'); } catch (e) { }
                     srcRender();
                 }
                 /* [신규 2026-10-07] 달력 날짜 옆 날씨 (사장님 요청)
