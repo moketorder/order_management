@@ -23768,7 +23768,10 @@
             b.style.color = uploadFormTaxFree ? '#047857' : '#64748b';
             b.style.borderColor = uploadFormTaxFree ? '#a7f3d0' : '#e2e8f0';
         }
-        function toggleFormTaxFree() { uploadFormTaxFree = !uploadFormTaxFree; uploadFormTaxTouched = true; paintFormTaxFree(); }
+        function toggleFormTaxFree() {
+            if (typeof uploadKind !== 'undefined' && uploadKind === 'sada') { uploadFormTaxFree = true; uploadFormTaxByKind = true; paintFormTaxFree(); showToast('사다드림은 면세로 고정돼요'); return; }   // [신규 2026-12-19]
+            uploadFormTaxFree = !uploadFormTaxFree; uploadFormTaxTouched = true; paintFormTaxFree();
+        }
         // [삭제 2026-10-05] gToggleTaxFree(상품 카드 딱지를 눌러 과세·면세 바꾸기) — 카드에서는 못 바꾸게 했다 (사장님 요청)
 
         let uploadAgencyFeeTiers = [];   // 금액 구간별 대행료: [{ from: 기준금액(이상), fee: 대행료 }]
@@ -35354,6 +35357,8 @@ ${oneDay ? '' : ((!vs.visitDays && vs.days && vs.days[0] < VISIT_START)
 
         // [신규] 새 번호이고 과세·면세를 손대지 않았으면 과일·야채는 면세를 기본으로
         function gAutoTaxByKind(byKindChange) {
+            // [신규 2026-12-19] 사다드림은 면세로 고정 (사장님 요청) — 손댔든 고치는 중이든 늘 면세, 저장하면 그 번호에도 면세로 적힌다
+            if (typeof uploadKind !== 'undefined' && uploadKind === 'sada') { uploadFormTaxFree = true; uploadFormTaxByKind = true; uploadFormTaxAuto = true; paintFormTaxFree(); return; }
             if (typeof uploadFormTaxTouched === 'undefined' || uploadFormTaxTouched || (uploadIsEditMode && !byKindChange)) return;   // [수정 2026-11-04] 고치는 중에도 종류를 과일·야채로 바꾸면 면세로 (사장님 요청)
             uploadFormTaxFree = (uploadCurrentTab === 'reserve' && (uploadKind === 'fruit' || uploadKind === 'veg'));
             uploadFormTaxAuto = true;
@@ -38795,6 +38800,7 @@ ${oneDay ? '' : ((!vs.visitDays && vs.days && vs.days[0] < VISIT_START)
                 } catch (e) { console.warn('식별번호 이름 저장 실패(상품 저장에는 지장 없음):', e); }
 
                 // [신규] 과세·면세를 눌러 바꿨으면 이 번호에 적는다
+                if (typeof uploadKind !== 'undefined' && uploadKind === 'sada') { uploadFormTaxFree = true; uploadFormTaxByKind = true; }   // [신규 2026-12-19] 사다드림은 저장할 때도 면세로 (사장님 요청)
                 if ((uploadFormTaxTouched || (uploadFormTaxAuto && !_existingProd && !gPickedCode) || (uploadFormTaxByKind && uploadFormTaxFree)) && /^[PFS]\d+$/.test(_productCode)) {   // [수정 2026-11-04] 과일·야채로 면세가 된 것도 그 번호에 적는다
                     try {
                         await fetch(`${FIREBASE_DB_URL}settings/tax_free/${encodeURIComponent(_productCode)}.json`, uploadFormTaxFree
@@ -40050,6 +40056,7 @@ ${oneDay ? '' : ((!vs.visitDays && vs.days && vs.days[0] < VISIT_START)
             uploadFormTaxFree = gIsTaxFreeCode(String(prod.productCode || '').trim()); uploadFormTaxTouched = false; uploadFormTaxByKind = false;
             // [신규 2026-11-13] 고칠 때도 야채·과일은 면세가 기본 (사장님 요청) — 번호에 면세가 안 적혀 있으면 면세로 열고, 저장하면 번호에도 적는다
             if (!uploadFormTaxFree && !String(prod.displayTab || '').startsWith('onsite-') && ['veg', 'fruit'].includes(gListKind(prod))) { uploadFormTaxFree = true; uploadFormTaxByKind = true; }
+            if (prod.isSada === true || prod.isSada === 'true') { uploadFormTaxFree = true; uploadFormTaxByKind = true; }   // [신규 2026-12-19] 사다드림은 면세 고정
             paintFormTaxFree();   // [신규]
             // [신규] 오늘의추천 여부 복원 (같은 방식)
             uploadEditIsRecommend = (prod.isRecommend === true || prod.isRecommend === 'true')
