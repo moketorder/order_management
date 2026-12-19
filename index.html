@@ -4967,9 +4967,18 @@
                 }
                 // 거르기: 켠 단추 중 하나라도 '안 된(false)' 이름표만 남긴다. 모르는 것(null)은 숨긴다
                 const SRC_CAL_F = [['po', '발주등록X', '발주 한 것은 흐리게'], ['reg', '상품등록X', '상품 등록 한 것은 흐리게'], ['sched', '일정등록X', '노출일정 있는 것은 흐리게']];   // [수정 2026-10-08] 이름 뒤에 X (사장님 요청)
-                function srcCalPass(rs, date) {
+                function srcCalPass(rs, date, t) {
                     const F = gSrc.calF || {}, on = SRC_CAL_F.filter(([k]) => F[k]).map(([k]) => k);
                     if (!on.length) return true;
+                    /* [수정 2026-12-19] 📦 등록만 한 상품(이름표 없음)은 상태를 몰라 늘 흐리게 나왔다 (사장님 지적 — 일정 안 넣은 마카다미아·대방어가 '일정등록X'에서 회색).
+                       등록은 된 것이고, 노출일정은 그 날 걸린 일정이 있는지 직접 본다. 발주는 모름(null) */
+                    if (!rs && t && t.kind === 'reg') {
+                        const sid = String(t.sadaCode || '');
+                        const prod = (uploadProducts || []).find(p => p && (String(p.sid || '') === sid || String(p.productCode || '') === sid));
+                        let sched = null; try { const sc = prod ? srcSchedState(prod, date) : null; sched = sc ? !!sc.hit : null; } catch (e) { }   // 노출일정을 아직 못 받았으면 모름(null)
+                        const S0 = { po: null, reg: true, sched };
+                        return on.some(k => S0[k] === false);
+                    }
                     /* [수정 2026-10-12] 발주 목록을 아직 안 받았으면 발주 상태를 몰라(null) '발주등록X'에서 다 사라졌다 (사장님 요청)
                        — 한 번 받아 오고 다시 그린다 */
                     if (on.includes('po') && !srcPoIndex().n && !srcCalPass._asked && typeof msEnsurePurchaseLoaded === 'function') {
@@ -5786,7 +5795,7 @@
                             html += '<div class="' + cls.join(' ') + '" data-date="' + k + '"><div class="top"><span class="n">' + x.getDate() + '</span>' +
                                 srcWxHtml(k) + (hol ? '<span class="hn">' + hol + '</span>' : '') + (off ? '<span class="off" title="주문관리에 설정된 가게 휴무일">휴무</span>' : '') +
                                 '<button type="button" class="src-cal-add" title="이 날짜에 상품 넣기" onclick="srcDayAdd(\'' + k + '\')">+</button></div>' +
-                                (byDate[k] || []).slice().sort((a, b) => (SRC_TAG_RANK[a.kind] + (a.hand ? 10 : 0)) - (SRC_TAG_RANK[b.kind] + (b.hand ? 10 : 0)))   /* [수정 2026-10-12] 손으로 쓴 것(✍)은 맨 밑 — 공구 기록에서 끌어온 것보다도 아래 (사장님 요청) */.map(t => { const tv = srcTagView(t, k); /* [수정 2026-10-10] 재공구는 공구 상품 이름으로 */ return '<div class="src-tag ' + t.kind + ' ' + tv.cls + (srcCalPass(t.ref, k) && srcCalLiveOk(t.ref || (t.sadaCode ? JSON.stringify(['sada', t.sadaCode]) : ''), k) ? '' : ' src-dim') + (t.ref && gSrcSel.has(t.ref) ? ' sel' : '') + '"' + (t.ref ? ' data-ref="' + srcEsc(t.ref) + '"' : '') + (t.regKey ? ' data-reg="' + srcEsc(t.regKey) + '"' : '') + ' title="' + srcEsc(tv.tip || t.name) + '">' + srcRegMark(t.ref, k) + '<span>' + srcEsc(tv.name || t.name) + '</span>' + (t.del ? '<button type="button" onclick="' + t.del + '" aria-label="지우기">×</button>' : '') + '</div>'; }).join('') + '</div>';
+                                (byDate[k] || []).slice().sort((a, b) => (SRC_TAG_RANK[a.kind] + (a.hand ? 10 : 0)) - (SRC_TAG_RANK[b.kind] + (b.hand ? 10 : 0)))   /* [수정 2026-10-12] 손으로 쓴 것(✍)은 맨 밑 — 공구 기록에서 끌어온 것보다도 아래 (사장님 요청) */.map(t => { const tv = srcTagView(t, k); /* [수정 2026-10-10] 재공구는 공구 상품 이름으로 */ return '<div class="src-tag ' + t.kind + ' ' + tv.cls + (srcCalPass(t.ref, k, t) && srcCalLiveOk(t.ref || (t.sadaCode ? JSON.stringify(['sada', t.sadaCode]) : ''), k) ? '' : ' src-dim') + (t.ref && gSrcSel.has(t.ref) ? ' sel' : '') + '"' + (t.ref ? ' data-ref="' + srcEsc(t.ref) + '"' : '') + (t.regKey ? ' data-reg="' + srcEsc(t.regKey) + '"' : '') + ' title="' + srcEsc(tv.tip || t.name) + '">' + srcRegMark(t.ref, k) + '<span>' + srcEsc(tv.name || t.name) + '</span>' + (t.del ? '<button type="button" onclick="' + t.del + '" aria-label="지우기">×</button>' : '') + '</div>'; }).join('') + '</div>';
                         }
                     }
                     return html + '</div></div>';
