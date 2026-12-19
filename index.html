@@ -23589,6 +23589,7 @@
         let uploadMaxAmount = 0;         // 최대금액 (0이면 상한 없음)
         let uploadProductOptions = [];   // 폼에 반영된 옵션 그룹 목록
         let uploadUseAgencyFee = false;  // 사다드림 대행료 사용 여부
+        let uploadAgencyFeeIncl = false;   // [신규 2026-12-19] 대행료가 가격에 들어 있음 — 따로 안 붙이고 손님 화면엔 '대행료 포함입니다'만 (사장님 요청)
         /* [신규] 할인 — 판매가에서 몇 %를 깎아 팔지. 대행료 바로 아래 칸에서 켜고 끈다.
            할인율만 저장하고 할인가는 그때그때 계산한다. 판매가를 고치면 할인가도 같이 따라가야 하는데,
            할인가를 따로 저장해 두면 둘이 어긋나기 때문이다. */
@@ -23847,6 +23848,7 @@
             uploadUsePersonLimit = false;
             uploadUseAmountLimit = false;
             uploadUseAgencyFee = false;
+            uploadAgencyFeeIncl = false;
             // [신규] 할인은 상품마다 다르므로 기본값으로 물려주지 않는다. 새 상품은 항상 꺼진 채로 시작.
             uploadUseDiscount = false;
             uploadDiscountRate = 0;
@@ -24221,6 +24223,7 @@
                 maxAmount: uploadMaxAmount,
                 groups: JSON.parse(JSON.stringify(uploadProductOptions || [])),
                 useAgencyFee: on && uploadUseAgencyFee,
+                feeIncl: !!uploadAgencyFeeIncl,
                 feeRule: gNormalizeAgencyRule(uploadAgencyFeeRule, uploadAgencyFeeTiers),
                 useDiscount: on && uploadUseDiscount,
                 discountRate: uploadDiscountRate,
@@ -24378,6 +24381,7 @@
             uploadMaxAmount = draftMax;
             uploadProductOptions = groups;
             uploadUseAgencyFee = !!optionModalDraft.useAgencyFee;
+            uploadAgencyFeeIncl = !!optionModalDraft.feeIncl;
             uploadAgencyFeeRule = feeRule;
             uploadAgencyFeeTiers = feeTiers;
             uploadUseDiscount = !!optionModalDraft.useDiscount;
@@ -24487,6 +24491,13 @@
             syncDetailOptionDraft();
             if (!optionModalDraft) return;
             optionModalDraft.useAgencyFee = !optionModalDraft.useAgencyFee;
+            renderDetailOptionBody();
+        }
+        // [신규 2026-12-19] 대행료 '가격에 포함' — 켜면 대행료를 따로 안 붙이고 손님 화면엔 '대행료 포함입니다'만 (사장님 요청)
+        function toggleDraftAgencyFeeIncl() {
+            syncDetailOptionDraft();
+            if (!optionModalDraft) return;
+            optionModalDraft.feeIncl = !optionModalDraft.feeIncl;
             renderDetailOptionBody();
         }
 
@@ -24838,14 +24849,15 @@
                             <div style="font-size: 13px; font-weight: 800; color: var(--text-main);">사다드림 대행료</div>
                             <div style="font-size: 12px; font-weight: 600; color: var(--text-sub); margin-top: 4px; line-height: 1.5;">
                                 ${feeOn
-                                    ? '주문금액에 따라 아래 규칙대로 대행료가 붙습니다.'
+                                    ? (optionModalDraft.feeIncl ? '<b>가격에 포함</b> — 대행료를 따로 붙이지 않고, 손님 화면엔 <b>대행료 포함입니다</b>만 보여요.' : '주문금액에 따라 아래 규칙대로 대행료가 붙습니다.')
                                     : '<b>꺼져 있습니다.</b> 아래 규칙은 그대로 보관되고, 대행료는 붙지 않습니다.'}
                             </div>
                         </div>
+                        ${feeOn ? `<button type="button" onclick="toggleDraftAgencyFeeIncl()" title="켜면 대행료를 따로 붙이지 않고 '대행료 포함입니다'만 보여요" style="flex: 0 0 auto; padding: 9px 12px; border-radius: 8px; font-size: 12px; font-weight: 800; cursor: pointer; border: 1.5px solid ${optionModalDraft.feeIncl ? '#0284c7' : 'var(--border)'}; background: ${optionModalDraft.feeIncl ? '#e0f2fe' : '#fff'}; color: ${optionModalDraft.feeIncl ? '#0369a1' : 'var(--text-sub)'}; white-space: nowrap;">${optionModalDraft.feeIncl ? '✓ ' : ''}가격에 포함</button>` : ''}   <!-- [신규 2026-12-19] -->
                         <button type="button" onclick="toggleDraftUseAgencyFee()" style="flex: 0 0 auto; padding: 9px 16px; border-radius: 8px; font-size: 12px; font-weight: 800; cursor: pointer; border: 1.5px solid ${feeOn ? '#0284c7' : 'var(--border)'}; background: ${feeOn ? '#0284c7' : '#fff'}; color: ${feeOn ? '#fff' : 'var(--text-sub)'};">${feeOn ? 'ON' : 'OFF'}</button>
                     </div>
 
-                    <div style="margin-top: 12px; display: ${feeOn ? 'block' : 'none'};">`;
+                    <div style="margin-top: 12px; display: ${feeOn && !optionModalDraft.feeIncl ? 'block' : 'none'};">`;   // [수정 2026-12-19] 가격에 포함이면 규칙 칸은 숨긴다 (값은 보관)
 
             // [수정] 구간을 하나씩 만들지 않고 '얼마 미만은 기본료 / 그 이상은 얼마당 얼마' 규칙으로 입력받는다
             const _r = gNormalizeAgencyRule(optionModalDraft.feeRule, null);
@@ -38848,6 +38860,7 @@ ${oneDay ? '' : ((!vs.visitDays && vs.days && vs.days[0] < VISIT_START)
                     maxAmount: uploadMaxAmount,
                     options: gOptsPriced(uploadProductOptions, uploadCurrentTab === 'onsite') || uploadProductOptions,   // [신규 2026-11-10] 상시판매면 옵션도 상시가
                     useAgencyFee: uploadUseAgencyFee,
+                    agencyFeeIncl: (uploadUseAgencyFee && uploadAgencyFeeIncl) ? true : null,   // [신규 2026-12-19] 가격에 포함
                     /* [용량절감] 대행료는 규칙(agencyFeeRule) 네 숫자가 기준이다.
                        구간표(agencyFeeTiers)는 그 규칙에서 그대로 만들어지는 값이라 저장하지 않는다.
                        상품마다 같은 내용을 7배 크기로 중복 저장하던 것으로,
@@ -40128,6 +40141,7 @@ ${oneDay ? '' : ((!vs.visitDays && vs.days && vs.days[0] < VISIT_START)
             uploadMaxAmount = parseInt(prod.maxAmount) || 0;
             uploadProductOptions = Array.isArray(prod.options) ? JSON.parse(JSON.stringify(prod.options)) : [];
             uploadUseAgencyFee = (prod.useAgencyFee === true || prod.useAgencyFee === 'true');
+            uploadAgencyFeeIncl = (prod.agencyFeeIncl === true || prod.agencyFeeIncl === 'true');   // [신규 2026-12-19]
             // [수정] 규칙이 저장돼 있으면 그대로 쓰고, 예전 구간표만 있는 상품은 규칙으로 되돌려 읽는다
             uploadAgencyFeeRule = gNormalizeAgencyRule(prod.agencyFeeRule, prod.agencyFeeTiers);
             uploadAgencyFeeTiers = gAgencyRuleToTiers(uploadAgencyFeeRule);
