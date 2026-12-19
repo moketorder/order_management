@@ -37042,7 +37042,9 @@ ${oneDay ? '' : ((!vs.visitDays && vs.days && vs.days[0] < VISIT_START)
             let best = null;
             p.options.forEach(g => {
                 const items = (g && Array.isArray(g.items)) ? g.items.filter(Boolean) : [];
-                if (!items.length || items.some(it => gOptBaseStock(it) === null)) return;
+                /* [수정 2026-12-19] 수량을 적은 항목이 하나라도 있으면 옵션 수량을 따른다 (사장님 요청 — 상품 기본 수량이 0이어도). 수량을 안 적은 항목이 섞여 있으면 그 묶음은 무제한 */
+                if (!items.length || !items.some(it => gOptBaseStock(it) !== null)) return;
+                if (items.some(it => gOptBaseStock(it) === null)) { best = best === null ? Infinity : best; return; }
                 const sum = items.reduce((a, it) => a + (gOptRemain(p, g.name, it) || 0), 0);
                 best = best === null ? sum : Math.min(best, sum);
             });
@@ -37770,6 +37772,7 @@ ${oneDay ? '' : ((!vs.visitDays && vs.days && vs.days[0] < VISIT_START)
                         if (!isUnlimited) {
                             stockInputVal = Math.max(0, parseInt(prod.stock || 0) + parseInt(adjValRaw || 0)) || '품절';   // [수정 2026-10-05] 0개면 수량 칸에 '품절'
                         }
+                        { const _of = gOptFollowStock(prod); if (_of !== null) stockInputVal = (_of === Infinity) ? '∞' : (_of || '품절'); }   // [신규 2026-12-19] 옵션에 수량이 있으면 기본 수량 대신 옵션 수량 (사장님 요청)
                         actionsHtml = `<div class="product-actions pa-stack" style="display:flex; flex-direction:column; gap:4px; width:104px; flex-shrink:0;">
                             <div style="display:flex; gap:3px; align-items:center; width:100%;">
                                 <input type="text" id="stock-input-${index}" value="${stockInputVal}"${stockInputVal === '품절' ? ' class="stock-soldout"' : ''} placeholder="${stockInputVal}" data-orig="${stockInputVal}" inputmode="numeric" enterkeyhint="done" onfocus="this.value='';" onclick="event.stopPropagation()" onkeydown="if(event.key==='Enter'){event.preventDefault(); this.blur();}" onblur="gStockInputCommit(${index}, this)" title="재고 수량 — 숫자를 쓰고 엔터(또는 다른 곳을 누르면) 바뀌어요. 999=무제한" style="flex:1; min-width:0; padding:5px 4px; border:1.5px solid var(--border); border-radius:6px; font-size:12px; font-weight:700; text-align:center; box-sizing:border-box;">                            </div>
@@ -37787,6 +37790,7 @@ ${oneDay ? '' : ((!vs.visitDays && vs.days && vs.days[0] < VISIT_START)
                         if (!isUnlimited) {
                             stockInputVal = Math.max(0, parseInt(prod.stock || 0) + parseInt(adjValRaw || 0)) || '품절';   // [수정 2026-10-05] 0개면 수량 칸에 '품절'
                         }
+                        { const _of = gOptFollowStock(prod); if (_of !== null) stockInputVal = (_of === Infinity) ? '∞' : (_of || '품절'); }   // [신규 2026-12-19] 옵션에 수량이 있으면 기본 수량 대신 옵션 수량 (사장님 요청)
                         actionsHtml = `<div class="product-actions pa-stack" style="display:flex; flex-direction:column; gap:4px; width:104px; flex-shrink:0;">
                             <div style="display:flex; gap:3px; align-items:center; width:100%;">
                                 <input type="text" id="stock-input-${index}" value="${stockInputVal}"${stockInputVal === '품절' ? ' class="stock-soldout"' : ''} placeholder="${stockInputVal}" data-orig="${stockInputVal}" inputmode="numeric" enterkeyhint="done" onfocus="this.value='';" onclick="event.stopPropagation()" onkeydown="if(event.key==='Enter'){event.preventDefault(); this.blur();}" onblur="gStockInputCommit(${index}, this)" title="재고 수량 — 숫자를 쓰고 엔터(또는 다른 곳을 누르면) 바뀌어요. 999=무제한" style="flex:1; min-width:0; padding:5px 4px; border:1.5px solid var(--border); border-radius:6px; font-size:12px; font-weight:700; text-align:center; box-sizing:border-box;">                            </div>
