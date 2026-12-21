@@ -46102,7 +46102,7 @@ ${oneDay ? '' : ((!vs.visitDays && vs.days && vs.days[0] < VISIT_START)
             // [신규] 평소에는 최근 10일치만 갖고 있다. 그보다 이전을 보려 하거나 검색을 하면 저장함까지 합쳐서 본다.
             //  저장함은 캐시에서 꺼내므로 대개 네트워크를 쓰지 않고, 없을 때만 한 번 받아 온다.
             const _cutoff = fPurchaseCutoffStr();
-            const needArchive = (search !== "") || !!purchaseCodeFilter || (hasRange && (!startDate || startDate < _cutoff)) || (recentMode && purchaseOrders.length < 10);
+            const needArchive = (search !== "") || !!purchaseCodeFilter || (hasRange && (!startDate || startDate < _cutoff)) || (recentMode && purchaseOrders.length < 20);
             if (needArchive && !isPurchaseArchiveLoaded) {
                 // 아직 없으면 받아 온 뒤 다시 그린다 (지금 화면은 최근 자료만으로 먼저 보여 준다)
                 loadPurchaseArchiveIfNeeded().then(() => renderPurchaseOrdersList());
@@ -46129,9 +46129,9 @@ ${oneDay ? '' : ((!vs.visitDays && vs.days && vs.days[0] < VISIT_START)
                 return nameMatch || dateMatch || supplierMatch;
             });
 
-            if (recentMode) {   // [신규 2026-11-06] 처음 열 때 — 발주일 늦은 차례로 10개
+            if (recentMode) {   // [신규 2026-11-06] 처음 열 때 — 발주일 늦은 차례로 20개 ([수정 2026-12-21] 10 → 20, 사장님 요청)
                 const dk = po => { const d = String(po.date || ""); return /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : ""; };   // 날짜가 아닌 값(X 등)은 맨 뒤로
-                filtered = filtered.slice().sort((a, b) => dk(b).localeCompare(dk(a)) || String(b.id || "").localeCompare(String(a.id || ""))).slice(0, 10);
+                filtered = filtered.slice().sort((a, b) => dk(b).localeCompare(dk(a)) || String(b.id || "").localeCompare(String(a.id || ""))).slice(0, 20);
             }
 
             /* [신규] 칸 이름을 눌러 고른 차례대로 늘어놓는다.
