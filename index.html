@@ -23556,16 +23556,22 @@
                 </div>
                 ${units.length ? `<div style="border-top:1px solid #e2e8f0; margin-top:12px; padding-top:10px; display:flex; flex-direction:column; gap:5px;">
                     <div style="font-size:12px; font-weight:800; color:#475569;">있는 일정에 담기 <span style="font-weight:700; color:#94a3b8;">(누르면 그 일정에 같이 올라가요)</span></div>
-                    <input type="search" id="fsp-unit-q" placeholder="🔍 일정·상품 검색" autocomplete="off" oninput="fspUnitFilter(this.value)" style="width:100%; height:34px; padding:0 10px; border:1.5px solid #cbd5e1; border-radius:8px; font-size:13px; font-weight:700; box-sizing:border-box;">
+                    <div style="display:flex; gap:6px; align-items:center;">
+                        <input type="search" id="fsp-unit-q" placeholder="🔍 일정·상품 검색" autocomplete="off" oninput="fspUnitFilter()" style="flex:1 1 auto; min-width:0; height:34px; padding:0 10px; border:1.5px solid #cbd5e1; border-radius:8px; font-size:13px; font-weight:700; box-sizing:border-box;">
+                        <!-- [신규 2026-12-22] 매주반복 포함 — 기본은 꺼서 반복 일정을 빼고 보여 준다 (사장님 요청) -->
+                        <label style="flex:0 0 auto; display:flex; align-items:center; gap:4px; height:34px; padding:0 8px; border:1.5px solid #cbd5e1; border-radius:8px; font-size:12px; font-weight:800; color:#475569; cursor:pointer; margin:0; white-space:nowrap;"><input type="checkbox" id="fsp-unit-rep" onchange="fspUnitFilter()" style="margin:0;"> 매주반복 포함</label>
+                    </div>
                     <div id="fsp-units" style="display:flex; flex-direction:column; gap:5px; max-height:220px; overflow:auto;">
                         ${units.map(u => { const it = psItem(u[0]); const q = [psGroupName(u[0]), String(psItemSummary(it) || '').replace(/<[^>]+>/g, ' ')].concat(u.map(k => { const x = psItem(k); return x && uploadProducts[x.idx] ? uploadProducts[x.idx].name : ''; })).join(' ');
                             const picked = addToKey && u.includes(addToKey);
-                            return `<button type="button" data-q="${gEscapeHtml(q)}" onclick="fspAddTo('${gEscapeHtml(u[0])}')" style="text-align:left; padding:7px 10px; border:1.5px solid ${picked ? '#22c55e' : '#dbeafe'}; border-radius:8px; background:${picked ? '#f0fdf4' : '#f8fbff'}; cursor:pointer; font-family:inherit;">
+                            const rep = u.some(k => { const x = psItem(k); return x && Number((uploadProducts[x.idx] || {}).repeatWeeks) > 0; });   // 반복 상품이 든 일정
+                            return `<button type="button" data-q="${gEscapeHtml(q)}" data-rep="${rep && !picked ? '1' : ''}" onclick="fspAddTo('${gEscapeHtml(u[0])}')" style="text-align:left; padding:7px 10px; border:1.5px solid ${picked ? '#22c55e' : '#dbeafe'}; border-radius:8px; background:${picked ? '#f0fdf4' : '#f8fbff'}; cursor:pointer; font-family:inherit;">
                                 <div style="font-size:12.5px; font-weight:800; color:#0f172a;">${picked ? '✅ ' : ''}${gEscapeHtml(psGroupName(u[0]))}</div><div style="font-size:11px; font-weight:700; color:#64748b;">${psItemSummary(it) || ''} · 상품 ${u.length}개</div></button>`; }).join('')}
                     </div></div>` : ''}
             </div>`;
             fspSyncPickup();
             fspPaintOns();
+            fspUnitFilter();
         }
         function fspPaintOns() {
             const b = document.getElementById('fsp-ons-btn'), bx = document.getElementById('fsp-ons-box'); if (!b) return;
@@ -23594,9 +23600,12 @@
             return { toOnsite: true, toOnsiteDone: null, toOnsiteTab: (ons.tab && ons.tab !== psPrevOnsiteTab(pp)) ? ons.tab : null,
                 toOnsiteShelf: ons.shelf !== String(pp.shelf || '') ? (ons.shelf || '-') : null, toOnsitePrice: ons.price > 0 ? ons.price : null };
         }
-        function fspUnitFilter(v) {
-            v = String(v || '').toLowerCase().replace(/\s+/g, '');
-            document.querySelectorAll('#fsp-units [data-q]').forEach(el => { el.style.display = (!v || String(el.dataset.q || '').toLowerCase().replace(/\s+/g, '').includes(v)) ? '' : 'none'; });
+        function fspUnitFilter() {
+            const v = String((document.getElementById('fsp-unit-q') || {}).value || '').toLowerCase().replace(/\s+/g, '');
+            const rep = !!(document.getElementById('fsp-unit-rep') || {}).checked;   // [신규 2026-12-22] 꺼져 있으면 반복 일정은 숨김 (고른 일정은 그대로 보임)
+            document.querySelectorAll('#fsp-units [data-q]').forEach(el => {
+                el.style.display = ((!v || String(el.dataset.q || '').toLowerCase().replace(/\s+/g, '').includes(v)) && (rep || el.dataset.rep !== '1')) ? '' : 'none';
+            });
         }
         // 있는 일정에 담기 — 상품을 저장할 때 그 일정 묶음에 담는다 (같은 노출·마감·픽업)
         function fspAddTo(key) {
