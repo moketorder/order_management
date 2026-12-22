@@ -5489,16 +5489,24 @@
                         /* [신규 2026-11-18] 있는 일정에 담기 + 검색 (사장님 요청 — 상품목록의 '일정에 담기' 창과 같게). 앞으로 올라갈 일정만 */
                         (!miss.length && _units.length ? '<div style="border-top:1px solid #e2e8f0; padding-top:8px; display:flex; flex-direction:column; gap:5px;">' +
                             '<div style="font-size:12px;font-weight:800;color:#475569;">있는 일정에 담기</div>' +
-                            '<input type="search" id="src-sch-q" placeholder="🔍 일정·상품 검색" autocomplete="off" style="width:100%; height:34px; padding:0 10px; border:1.5px solid #cbd5e1; border-radius:8px; font-size:13px; font-weight:700; box-sizing:border-box;">' +
+                            '<div style="display:flex; gap:6px; align-items:center;">' +
+                            '<input type="search" id="src-sch-q" placeholder="🔍 일정·상품 검색" autocomplete="off" style="flex:1 1 auto; min-width:0; height:34px; padding:0 10px; border:1.5px solid #cbd5e1; border-radius:8px; font-size:13px; font-weight:700; box-sizing:border-box;">' +
+                            /* [신규 2026-12-22] 매주반복 포함 — 기본은 꺼서 반복 일정을 빼고 보여 준다 (사장님 요청, 상품 노출일정 창과 같게) */
+                            '<label style="flex:0 0 auto; display:flex; align-items:center; gap:4px; height:34px; padding:0 8px; border:1.5px solid #cbd5e1; border-radius:8px; font-size:12px; font-weight:800; color:#475569; cursor:pointer; margin:0; white-space:nowrap;"><input type="checkbox" id="src-sch-rep" style="width:16px !important;height:16px !important;position:static !important;opacity:1 !important;margin:0 !important;"> 매주반복 포함</label>' +
+                            '</div>' +
                             '<div id="src-sch-units" style="display:flex; flex-direction:column; gap:5px; max-height:240px; overflow:auto;">' +
                             _units.map(u => { const it = psItem(u[0]); const q = [psGroupName(u[0]), String(psItemSummary(it) || '').replace(/<[^>]+>/g, ' ')].concat(u.map(k => { const x = psItem(k); return x && uploadProducts[x.idx] ? uploadProducts[x.idx].name : ''; })).join(' ');
-                                return '<button type="button" data-unit="' + srcEsc(u[0]) + '" data-q="' + srcEsc(q) + '" style="text-align:left; padding:7px 10px; border:1px solid #dbeafe; border-radius:8px; background:#f8fbff; cursor:pointer; font-family:inherit;">' +
+                                const rep = u.some(k => { const x = psItem(k); return x && Number((uploadProducts[x.idx] || {}).repeatWeeks) > 0; });   // 반복 상품이 든 일정
+                                return '<button type="button" data-unit="' + srcEsc(u[0]) + '" data-q="' + srcEsc(q) + '" data-rep="' + (rep ? '1' : '') + '" style="text-align:left; padding:7px 10px; border:1px solid #dbeafe; border-radius:8px; background:#f8fbff; cursor:pointer; font-family:inherit;">' +
                                     '<div style="font-size:12.5px; font-weight:800; color:#0f172a;">' + srcEsc(psGroupName(u[0])) + '</div><div style="font-size:11px; font-weight:700; color:#64748b;">' + (psItemSummary(it) || '') + ' · 상품 ' + u.length + '개</div></button>'; }).join('') +
                             '</div></div>' : '') +
                         '</div>';
                     document.body.appendChild(box);
-                    { const q = document.getElementById('src-sch-q');
-                      if (q) q.oninput = () => { const v = String(q.value || '').toLowerCase().replace(/\s+/g, ''); box.querySelectorAll('#src-sch-units [data-q]').forEach(el => { el.style.display = (!v || String(el.dataset.q || '').toLowerCase().replace(/\s+/g, '').includes(v)) ? '' : 'none'; }); }; }
+                    { const q = document.getElementById('src-sch-q'), rp = document.getElementById('src-sch-rep');
+                      const flt = () => { const v = String((q || {}).value || '').toLowerCase().replace(/\s+/g, ''), rep = !!(rp && rp.checked); box.querySelectorAll('#src-sch-units [data-q]').forEach(el => { el.style.display = ((!v || String(el.dataset.q || '').toLowerCase().replace(/\s+/g, '').includes(v)) && (rep || el.dataset.rep !== '1')) ? '' : 'none'; }); };
+                      if (q) q.oninput = flt;
+                      if (rp) rp.onchange = flt;
+                      flt(); }
                     // 마감일과 같게 — 켜면 픽업/배달일 칸을 잠그고 마감 날짜를 따라간다
                     { const ex = document.getElementById('src-sch-exp'), pk = document.getElementById('src-sch-pick'), lk = document.getElementById('src-sch-link');
                       // [수정 2026-11-06] 체크를 풀면 픽업/배달일을 일정(달력 이름표) 날짜로 되돌린다 (사장님 요청 — 상품등록 창과 같게)
