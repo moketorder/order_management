@@ -6632,7 +6632,13 @@
                                 gSrc.regGb.push({ date, code: String(p.productCode || ''), sid, name: String(p.name || '').replace(/^\s*(\[[^\]]*\]\s*)+/, '') });
                             };
                             Object.values(all).forEach(p => { if (p && !(p.hide === true || p.hide === 'true')) addReg(p, String(p.matchKey || '').trim()); });
-                            Object.entries(sched).forEach(([sid, rounds]) => { const p = allBySid[sid]; if (p) Object.values(rounds || {}).forEach(round => round && addReg(p, round.pickup)); });
+                            // [수정 2026-12-22] 날짜 상품의 '지금 걸린 일정'은 픽업일이 상품 날짜다 (노출일정 창과 같게 — psItemPickup).
+                            //  일정에 남은 옛 픽업일(티라미수 롤케이크 12/28)을 그대로 써서 상품 날짜(12/24)와 다른 날에도 떴다 (사장님 지적)
+                            Object.entries(sched).forEach(([sid, rounds]) => { const p = allBySid[sid]; if (p) Object.entries(rounds || {}).forEach(([rid, round]) => {
+                                if (!round) return;
+                                const mk = String(p.matchKey || '').trim();
+                                addReg(p, (p.schedRid === rid && /^\d{4}-\d{2}-\d{2}$/.test(mk)) ? mk : round.pickup);
+                            }); });
                         } catch (e) { }
                         return Object.values(all).filter(p => p && String(p.displayTab || '').startsWith('onsite') && !p.hide && p.name)
                             .map(p => ({ code: String(p.productCode || p.sid || ''), name: p.name, price: p.price, tab: p.displayTab, stock: p.stock, srcCat: p.srcCat || '' }))   // [수정 2026-10-08] 상품 등록에서 고른 카테고리
