@@ -5417,7 +5417,7 @@
                         '</div>' + (typeof gOptOnsiteHtml === 'function' ? gOptOnsiteHtml(idx) : '') + '</div>';   // [신규 2026-11-10] 옵션 상품은 옵션별 상시가
                 }
                 // 노출일정에 일정 추가 창
-                async function srcSchedDialog(refs) {
+                async function srcSchedDialog(refs, forceNew) {
                     srcMenuClose();
                     const old = document.getElementById('src-day'); if (old) old.remove();
                     const ix = srcProdIndex();
@@ -5429,6 +5429,38 @@
                         return [{ rs, r, p, idx: srcRegIdx(r, ix), date }];
                     });
                     if (!rows.length) return;
+                    /* [신규 2026-12-22] 이미 일정(안 끝난 것)이 걸린 상품이면 먼저 묻는다 — 그 일정 수정 / 새 일정 추가 (사장님 요청) */
+                    if (!forceNew) {
+                        let _have = [];
+                        try {
+                            if (typeof psSchedLoaded !== 'undefined' && !psSchedLoaded && typeof psLoadSchedules === 'function') await psLoadSchedules();
+                            const _n = Date.now(), seenU = new Set();
+                            rows.forEach(x => { const pp = uploadProducts[x.idx]; if (!pp || !pp.sid) return;
+                                psItemsOfSid(pp.sid).filter(it => psOpenAt(it.releaseAt) > _n || (Number(it.expireAt) || 0) > _n).forEach(it => {
+                                    const u = psGroupMembers(it.key)[0] || it.key; if (seenU.has(u)) return; seenU.add(u); _have.push(it); }); });
+                            _have.sort((a, b) => (Number(a.releaseAt) || 0) - (Number(b.releaseAt) || 0));
+                        } catch (e) { _have = []; }
+                        if (_have.length) {
+                            const box = document.createElement('div'); box.id = 'src-day';
+                            box.innerHTML = '<div class="in"><div class="t">이미 걸린 일정이 있어요<small>' + srcEsc(rows.length > 1 ? rows.length + '개 상품' : (rows[0].pname || rows[0].p.name || '')) + '</small></div>' +
+                                '<div style="font-size:12px;font-weight:700;color:#64748b;">그 일정을 고칠까요, 새 일정을 하나 더 걸까요?</div>' +
+                                '<div style="display:flex;flex-direction:column;gap:6px;">' + _have.map(it =>
+                                    '<div style="display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid #dbeafe;border-radius:8px;background:#f8fbff;">' +
+                                    '<div style="flex:1 1 auto;min-width:0;"><div style="font-size:12.5px;font-weight:800;color:#0f172a;">' + srcEsc(psGroupName(it.key)) + '</div>' +
+                                    '<div style="font-size:11px;font-weight:700;color:#64748b;">' + (psItemSummary(it) || '') + ' · 상품 ' + psGroupMembers(it.key).length + '개</div></div>' +
+                                    '<button type="button" data-edit="' + srcEsc(it.key) + '" style="flex:0 0 auto;height:34px;padding:0 12px;border:1.5px solid #2563eb;background:#eff6ff;color:#1d4ed8;border-radius:8px;font-size:12px;font-weight:800;cursor:pointer;">✏️ 일정 수정</button></div>').join('') + '</div>' +
+                                '<div class="row"><button type="button" data-act="close">닫기</button><button type="button" class="ok" data-act="new">＋ 새 일정 추가</button></div></div>';
+                            document.body.appendChild(box);
+                            box.onclick = e => {
+                                if (e.target === box) return box.remove();
+                                const b = e.target.closest('button'); if (!b) return;
+                                if (b.dataset.act === 'close') return box.remove();
+                                if (b.dataset.act === 'new') { box.remove(); return srcSchedDialog(refs, true); }
+                                if (b.dataset.edit) { box.remove(); psBarPopOpen(b.dataset.edit); psPopMode = 'edit'; psBarPopPaint(); }
+                            };
+                            return;
+                        }
+                    }
                     const miss = rows.filter(x => x.idx === null || x.idx < 0);
                     const day0 = rows.map(x => x.date).filter(Boolean).sort()[0] || srcToday();
                     const many = rows.length > 1;
