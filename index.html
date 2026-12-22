@@ -19560,6 +19560,10 @@
             · 재고·[마감] 표시는 노출번호(sid)로 세므로 그대로 이어진다 (상시판매 상품은 모두 노출번호가 있다).
             · 상시판매로 되돌릴 때 쓰라고 예전 분류탭을 onsiteTabPrev 에 남겨 둔다. 보관방법(storage)은 그대로 남으니 따로 안 적는다. */
         function psIsOnsiteProd(p) { return !!p && !psIsGroupProd(p) && !!gOnsiteTabCatOfList(p); }
+        /* [신규 2026-12-22] 날짜 없이 등록한 상품(분류 '기타', 2026-12-19부터 상품등록 기본) — 일정이 올라가면 상시판매 상품처럼
+           픽업일 날짜의 공동구매 일반으로 바꾼다 (사장님 지적 — 오리히로 곤약젤리: 일정만 걸었더니 주문서에 안 떴다) */
+        function psIsUndatedProd(p) { const mk = String((p && p.matchKey) || '').trim(); return !!p && !psIsGroupProd(p) && !psIsOnsiteProd(p) && (mk === '기타' || mk === ''); }
+        function psToGroupOnRelease(p) { return psIsOnsiteProd(p) || psIsUndatedProd(p); }
         // 공동구매로 바꿀 때 쓸 픽업일 — 넘겨받은 값, 지금 차례 일정의 픽업일, 마감 날, 올라가는 날 차례로
         function psOnsitePickup(p, rel, exp, pickup) {
             const sch = p && p.sid && p.schedRid && psSched[p.sid] && psSched[p.sid][p.schedRid];
@@ -22769,7 +22773,7 @@
             // [신규 2026-10-03] 상시판매 상품인데 이번 저장으로 바로 올라가게 됐으면 그 자리에서 공동구매 일반으로 바꾼다.
             //  (아직 안 올라간 예약이면 올라가는 순간 autoApplyScheduledVisibility 가 바꾼다)
             let onsiteFields = null;
-            if (!isGroup && newReleaseAt && !nowUpcoming && psIsOnsiteProd(prod)) {
+            if (!isGroup && newReleaseAt && !nowUpcoming && psToGroupOnRelease(prod)) {   // [수정 2026-12-22] 날짜 없음 상품도
                 const ok = psOnsitePickup(prod, newReleaseAt, newExpireAt, changes.nextDate);
                 if (ok) onsiteFields = psOnsiteToGroupFields(prod, ok);
             }
@@ -22853,7 +22857,7 @@
                         p.date = nk; p.matchKey = nk;
                     }
                     // [신규 2026-10-03] 상시판매 상품이면 공동구매 일반으로 바꿔 올린다 — psOnsiteToGroupFields 참고
-                    if (!nk && psIsOnsiteProd(p)) {
+                    if (!nk && psToGroupOnRelease(p)) {   // [수정 2026-12-22] 날짜 없음 상품도
                         const ok = psOnsitePickup(p, releaseAt, expireAt);
                         if (ok) {
                             const f = psOnsiteToGroupFields(p, ok);
