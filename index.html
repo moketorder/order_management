@@ -5561,6 +5561,8 @@
                             const key = b.dataset.unit, have = new Set(psGroupMembers(key).map(k => (psItem(k) || {}).sid));
                             /* [수정 2026-11-25] 담기에서도 '✓ 상시'를 지킨다 (사장님 지적 — 상시를 켜고 담았는데 무시됐다) */
                             { const k = rows.findIndex((x, i) => onsOn[i] && !String((box.querySelector('[data-ontab="' + i + '"]') || {}).value || '')); if (k >= 0) { showToast('🏪 상시판매 분류탭을 골라 주세요'); const s = box.querySelector('[data-ontab="' + k + '"]'); if (s) s.focus(); return; } }
+                            /* [신규 2026-12-22] 상시가 꺼진 상품이 있으면 그대로 담을지 묻는다 (사장님 요청) */
+                            if ((await psAskOnsiteOff(rows.filter((x, i) => !onsOn[i] && !have.has((uploadProducts[x.idx] || {}).sid) && psNeedOnsAsk(uploadProducts[x.idx])).map(x => uploadProducts[x.idx].name), false)) !== 'go') return;
                             b.disabled = true;
                             try {
                                 if (typeof psUndoMark === 'function') psUndoMark('소싱 — 있는 일정에 담기');
@@ -5616,6 +5618,8 @@
                         if (many && !label) { showToast('일정 이름을 적어 주세요'); return; }
                         const onsTab = i => String((box.querySelector('[data-ontab="' + i + '"]') || {}).value || '');
                         { const k = rows.findIndex((x, i) => onsOn[i] && !onsTab(i)); if (k >= 0) { showToast('🏪 상시판매 분류탭을 골라 주세요'); const s = box.querySelector('[data-ontab="' + k + '"]'); if (s) s.focus(); return; } }
+                        /* [신규 2026-12-22] 상시가 꺼진 상품이 있으면 그대로 등록할지 묻는다 (사장님 요청) */
+                        if ((await psAskOnsiteOff(rows.filter((x, i) => !onsOn[i] && psNeedOnsAsk(uploadProducts[x.idx])).map(x => uploadProducts[x.idx].name), false)) !== 'go') return;
                         b.disabled = true;
                         try {
                             if (typeof psSchedLoaded !== 'undefined' && !psSchedLoaded) await psLoadSchedules();
@@ -21875,6 +21879,36 @@
             for (const k of psGroupMembers(key)) await psItemSave(k, { groupLabel: v });
             renderProductScheduleCalendar();
         }
+        /* [신규 2026-12-22] 일정을 새로 걸 때 ✓ 상시가 꺼져 있으면 한 번 묻는다 (사장님 요청 — 어디서 일정을 등록하든).
+           names: 상시가 꺼진 상품 이름들(없으면 묻지 않고 'go'). allowOn: '등록하고 상시 켜기'도 보여 준다 (상시 칸이 없는 창).
+           돌려주는 값: 'go'(그대로) · 'on'(등록하고 상시 켜기) · null(돌아가기) */
+        function psNeedOnsAsk(p) { return !!p && !(p.isSada === true || p.isSada === 'true'); }
+        async function psAskOnsiteOff(names, allowOn) {
+            const list = (names || []).filter(Boolean);
+            if (!list.length) return 'go';
+            const opts = [{ label: '그대로 등록', value: 'go', main: true }];
+            if (allowOn) opts.push({ label: '상시 켜고 등록', value: 'on' });
+            opts.push({ label: '돌아가기', value: null });
+            const pr = psChoose(`🏪 상시가 꺼져 있어요${list.length > 1 ? ` (상품 ${list.length}개)` : ''}\n${list.slice(0, 3).map(n => '· ' + String(n).slice(0, 22)).join('\n')}${list.length > 3 ? `\n· 외 ${list.length - 3}개` : ''}\n\n픽업일이 지나도 남은 재고가 상시판매로 넘어가지 않아요.\n상시 꺼진 채로 일정을 등록할까요?`, opts);
+            { const b = document.getElementById('ps-confirm-box'); if (b) b.style.zIndex = '2147483600'; }   // 소싱 달력·상품 일정 창보다 위로
+            return await pr;
+        }
+        // 'on'을 고른 뒤 — 걸린 일정에 상시판매 전환을 켠다 (분류탭·냉장고 분류·금액을 고르는 창)
+        async function psTurnOnOnsite(itemKey) {
+            const it = psItem(itemKey); if (!it) return;
+            const p = uploadProducts[it.idx]; if (!p) return;
+            const set = await psOnsiteSetDialog(p); if (!set) return;
+            await psItemSave(itemKey, { toOnsite: true, toOnsiteDone: null, toOnsiteTab: (set.tab && set.tab !== psPrevOnsiteTab(p)) ? set.tab : null,
+                toOnsiteShelf: set.shelf != null ? set.shelf : null, toOnsitePrice: set.price > 0 ? set.price : null }, true);
+            showToast('🏪 상시를 켰어요: ' + String(p.name).slice(0, 16));
+            if (typeof renderProductScheduleCalendar === 'function') renderProductScheduleCalendar();
+        }
+        // 일정 묶음(key)에 담긴 이 상품의 일정 key
+        function psItemInUnitOf(key, sid) {
+            const s0 = psItem(key) || {}, g = s0.group;
+            const it = psItemsOfSid(sid).find(y => (g && y.group === g) || (Number(y.releaseAt || 0) === Number(s0.releaseAt || 0) && Number(y.expireAt || 0) === Number(s0.expireAt || 0)));
+            return it ? it.key : null;
+        }
         // 상품 하나를 이 일정에 담는다 — 그 상품에 같은 시각 일정이 이미 있으면 묶기만, 아니면 같은 모양의 일정을 하나 만든다
         async function psGroupAddTo(key, pIdx) {
             psUndoMark('상품 담기');
@@ -22223,7 +22257,10 @@
             psBarPopPaint();
         }
         async function psPopAdd(i) {
-            await psGroupAddTo(psPopKey, i);
+            // [신규 2026-12-22] 상시가 꺼져 있으면 묻는다
+            const _p = uploadProducts[i];
+            const _v = psNeedOnsAsk(_p) ? await psAskOnsiteOff([_p.name], true) : 'go'; if (!_v) return;
+            if (await psGroupAddTo(psPopKey, i) && _v === 'on') { const _k = psItemInUnitOf(psPopKey, _p.sid); if (_k) await psTurnOnOnsite(_k); }
             psPopQ = ''; psPopMode = 'add';
             psBarPopPaint();
             setTimeout(() => { const e = document.getElementById('ps-pop-q'); if (e) e.focus(); }, 0);
@@ -22544,8 +22581,9 @@
             if (p.showWeekly === true) { showToast("🔁 '매주 노출' 상품은 일정을 걸 수 없어요"); return; }
             const h = PS_REL_HOURS.includes(Number(hour)) ? Number(hour) : PS_DEFAULT_SLOT;
             const rel = new Date(`${dateKey}T${String(h).padStart(2, '0')}:00`).getTime();
+            const _v = psNeedOnsAsk(p) ? await psAskOnsiteOff([p.name], true) : 'go'; if (!_v) return;   // [신규 2026-12-22] 상시 꺼짐 확인
             const it = await psItemAdd(idx, { releaseAt: rel, ...psDefaultSchedule(p, rel) });
-            if (it) { psAddSearchOpenFor = ''; psAddSearchQuery = ''; showToast('📅 일정을 걸었어요 · 마감·픽업일은 끌거나 카드에서 고쳐요'); }
+            if (it) { psAddSearchOpenFor = ''; psAddSearchQuery = ''; showToast('📅 일정을 걸었어요 · 마감·픽업일은 끌거나 카드에서 고쳐요'); if (_v === 'on') await psTurnOnOnsite(it.key); }
             renderProductScheduleCalendar();
             if (typeof renderProductsList === 'function') renderProductsList();
         }
@@ -23649,9 +23687,17 @@
             });
         }
         // 있는 일정에 담기 — 상품을 저장할 때 그 일정 묶음에 담는다 (같은 노출·마감·픽업)
-        function fspAddTo(key) {
+        // [신규 2026-12-22] 상품 일정 창에서 상시가 꺼져 있으면 묻는다 (사다드림 상품은 안 묻는다)
+        async function fspAskOnsOff(ons) {
+            if (ons) return true;
+            if ((document.getElementById('productIsSada') || {}).checked) return true;
+            const nm = String((document.getElementById('productName') || {}).value || '').trim() || '이 상품';
+            return (await psAskOnsiteOff([nm], false)) === 'go';
+        }
+        async function fspAddTo(key) {
             const src = psItem(key); if (!src) { showToast('그 일정을 못 찾았어요'); return; }
             const ons = fspReadOns(); if (ons === false) return;
+            if (!(await fspAskOnsOff(ons))) return;
             uploadFormSched = { addTo: key, releaseAt: Number(src.releaseAt) || null, expireAt: Number(src.expireAt) || null, pickup: psItemPickup(src) || null, repeat: 0, ons };
             if (isShowWeekly) { isShowWeekly = false; updateExposureButtonsUI(); }
             paintFormSchedBtn();
@@ -23695,7 +23741,7 @@
             pk.style.color = same.checked ? '#64748b' : '';
             if (same.checked && ed && ed.value) pk.value = ed.value;
         }
-        function fspApply() {
+        async function fspApply() {
             const rel = fspRelMs();
             if (!rel) { showToast('노출일을 정해 주세요'); return; }
             const ed = (document.getElementById('fsp-exp-date') || {}).value || '', eh = (document.getElementById('fsp-exp-hour') || {}).value || '15:00';
@@ -23707,6 +23753,7 @@
             const repeat = Number((document.getElementById('fsp-repeat') || {}).value) || 0;   // [신규 2026-10-10]
             if (repeat && exp && (exp - rel) > repeat * 7 * 86400000) { showToast(`⚠️ 판매 기간이 ${repeat === 1 ? '1주' : repeat + '주'}보다 길어서 다음 차례와 겹쳐요`); return; }
             const ons = fspReadOns(); if (ons === false) return;   // [신규 2026-12-22] ✓ 상시
+            if (!(old && old.key) && !(await fspAskOnsOff(ons))) return;   // [신규 2026-12-22] 새 일정인데 상시가 꺼져 있으면 묻는다
             const label = String((document.getElementById('fsp-name') || {}).value || '').trim();   // [신규 2026-12-22] 일정 이름
             uploadFormSched = (old && old.key) ? { ...old, releaseAt: rel, expireAt: exp, pickup, repeat, off: false, ons, label } : { releaseAt: rel, expireAt: exp, pickup, repeat, ons, label };
             // [신규 2026-10-10] 매주 노출 상품에 일정을 정하면 매주 노출을 끈다 (저장할 때 함께 저장 — 매주 노출이면 일정을 못 건다)
@@ -38188,14 +38235,17 @@ ${oneDay ? '' : ((!vs.visitDays && vs.days && vs.days[0] < VISIT_START)
             showToast(n ? `📅 상품 ${n}개를 일정에 담았어요` : '담지 못했어요');
         }
         async function psBatchToUnit(firstKey) {
-            psUndoMark('일정에 담기'); psUndoHold = true;   // 여러 상품을 담아도 되돌리기는 한 번
             const have = new Set(psGroupMembers(firstKey).map(k => (psItem(k) || {}).sid));
-            let n = 0;
-            for (const i of [...uploadSelectedProductIndices].filter(i => uploadProducts[i] && !have.has(uploadProducts[i].sid))) {
-                await psGroupAddTo(firstKey, i);
+            const todo = [...uploadSelectedProductIndices].filter(i => uploadProducts[i] && !have.has(uploadProducts[i].sid));
+            const _v = await psAskOnsiteOff(todo.filter(i => psNeedOnsAsk(uploadProducts[i])).map(i => uploadProducts[i].name), true); if (!_v) return;   // [신규 2026-12-22] 상시 꺼짐 확인
+            psUndoMark('일정에 담기'); psUndoHold = true;   // 여러 상품을 담아도 되돌리기는 한 번
+            let n = 0; const _added = [];
+            for (const i of todo) {
+                if (await psGroupAddTo(firstKey, i)) _added.push(i);
                 n++;
             }
             psBatchDone(n);
+            if (_v === 'on') for (const i of _added) { if (!psNeedOnsAsk(uploadProducts[i])) continue; const _k = psItemInUnitOf(firstKey, uploadProducts[i].sid); if (_k) await psTurnOnOnsite(_k); }
         }
         async function psBatchToNew() {
             const rel = psBatchRelMs();
@@ -38207,15 +38257,18 @@ ${oneDay ? '' : ((!vs.visitDays && vs.days && vs.days[0] < VISIT_START)
             const exp = expRaw ? new Date(expRaw).getTime() : null;
             if (exp && exp <= rel) { showToast('⚠️ 마감 시각은 올라가는 시각보다 뒤여야 해요'); return; }
             if (exp && pickRaw && pickRaw < fMsToDateKey(exp)) { showToast('⚠️ 픽업일은 마감일과 같거나 뒤여야 해요'); return; }
-            psUndoMark('일정에 담기'); psUndoHold = true;
             const picked = [...uploadSelectedProductIndices].filter(i => uploadProducts[i]);
+            const _v = await psAskOnsiteOff(picked.filter(i => psNeedOnsAsk(uploadProducts[i])).map(i => uploadProducts[i].name), true); if (!_v) return;   // [신규 2026-12-22] 상시 꺼짐 확인
+            psUndoMark('일정에 담기'); psUndoHold = true;
             const gid = picked.length > 1 ? psNewGroupId() : null;
-            let n = 0;
+            let n = 0; const _made = [];
             for (const i of picked) {
                 const def = psDefaultSchedule(uploadProducts[i], rel);
-                if (await psItemAdd(i, { releaseAt: rel, expireAt: exp || def.expireAt, pickup: pickRaw || def.pickup, group: gid })) n++;
+                const _it = await psItemAdd(i, { releaseAt: rel, expireAt: exp || def.expireAt, pickup: pickRaw || def.pickup, group: gid });
+                if (_it) { n++; if (psNeedOnsAsk(uploadProducts[i])) _made.push(_it.key); }
             }
             psBatchDone(n);
+            if (_v === 'on') for (const k of _made) await psTurnOnOnsite(k);
         }
 
         function updateBatchBar() {
