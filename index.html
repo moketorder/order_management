@@ -23447,7 +23447,7 @@
             const it = items.find(psIsActive)
                 || items.filter(x => Number(x.releaseAt) && psOpenAt(x.releaseAt) > now).sort((a, b) => Number(a.releaseAt) - Number(b.releaseAt))[0];
             if (!it || !Number(it.releaseAt)) return null;
-            const s = { releaseAt: Number(it.releaseAt), expireAt: Number(it.expireAt) || null, pickup: psItemPickup(it) || null, repeat: Number(prod.repeatWeeks) || 0 };
+            const s = { releaseAt: Number(it.releaseAt), expireAt: Number(it.expireAt) || null, pickup: psItemPickup(it) || null, repeat: Number(prod.repeatWeeks) || 0, label: String(it.groupLabel || '') };   // [신규 2026-12-22] 일정 이름
             return { ...s, key: it.key, orig: { ...s } };
         }
         function paintFormSchedBtn() {
@@ -23505,6 +23505,11 @@
                 ${addToKey && psItem(addToKey) ? `<div style="font-size:11.5px; font-weight:800; color:#15803d; background:#f0fdf4; border:1px solid #bbf7d0; border-radius:8px; padding:6px 8px; margin-bottom:6px;">📥 '${gEscapeHtml(psGroupName(addToKey))}' 일정에 담기로 했어요 — 아래 칸을 고치고 '정하기'를 누르면 새 일정으로 바뀌어요</div>` : ''}
                 <div style="font-size:11px; font-weight:700; color:#64748b; margin-bottom:10px;">${s && s.off ? '<b style="color:#dc2626;">꺼 둠 — 상품을 저장하면 이 일정이 빠져요</b>' : s && s.key ? '고치고 상품을 저장하면 이 일정이 바뀌어요 (노출일정 달력에도 그대로)' : '상품을 저장하면 이 일정이 노출일정 달력에 담겨요'}. 고른 시각에 손님 화면에 올라가고 카톡 알림도 떠요</div>
                 <div style="display:flex; flex-direction:column; gap:6px;">
+                    ${/* [신규 2026-12-22] 일정 이름 (사장님 요청 — 소싱 달력 '일정 추가' 창과 같게). 비우면 상품 이름으로 보인다 */''}
+                    <div style="display:flex; align-items:center; gap:6px;">
+                        <span style="${LAB}">🏷 이름</span>
+                        <input type="text" id="fsp-name" value="${gEscapeHtml((s && s.label) || '')}" placeholder="일정 이름 (비우면 상품 이름)" maxlength="40" style="${IN} font-weight:700;">
+                    </div>
                     <div style="display:flex; align-items:center; gap:6px;">
                         <span style="${LAB}" title="이 시각에 손님 화면에 올라가고 카톡 알림(🔔)도 떠요">📣 노출일</span>
                         <input type="date" id="fsp-date" value="${dk(rel0)}" onchange="fspFillDefaults()" style="${IN}">
@@ -23646,7 +23651,8 @@
             const repeat = Number((document.getElementById('fsp-repeat') || {}).value) || 0;   // [신규 2026-10-10]
             if (repeat && exp && (exp - rel) > repeat * 7 * 86400000) { showToast(`⚠️ 판매 기간이 ${repeat === 1 ? '1주' : repeat + '주'}보다 길어서 다음 차례와 겹쳐요`); return; }
             const ons = fspReadOns(); if (ons === false) return;   // [신규 2026-12-22] ✓ 상시
-            uploadFormSched = (old && old.key) ? { ...old, releaseAt: rel, expireAt: exp, pickup, repeat, off: false, ons } : { releaseAt: rel, expireAt: exp, pickup, repeat, ons };
+            const label = String((document.getElementById('fsp-name') || {}).value || '').trim();   // [신규 2026-12-22] 일정 이름
+            uploadFormSched = (old && old.key) ? { ...old, releaseAt: rel, expireAt: exp, pickup, repeat, off: false, ons, label } : { releaseAt: rel, expireAt: exp, pickup, repeat, ons, label };
             // [신규 2026-10-10] 매주 노출 상품에 일정을 정하면 매주 노출을 끈다 (저장할 때 함께 저장 — 매주 노출이면 일정을 못 건다)
             if (isShowWeekly) { isShowWeekly = false; updateExposureButtonsUI(); showToast("🔁 매주 노출을 껐어요 — 저장하면 이 일정대로 올라가요"); }
             paintFormSchedBtn();
@@ -39351,6 +39357,12 @@ ${oneDay ? '' : ((!vs.visitDays && vs.days && vs.days[0] < VISIT_START)
                             if (typeof renderProductScheduleCalendar === 'function') renderProductScheduleCalendar();
                         }
                     }
+                    /* [신규 2026-12-22] 일정 이름을 바꿨으면 이 일정 묶음 전부에 (노출일정 카드의 이름 고치기와 같게) */
+                    if (_formSched.label !== undefined && psItem(k) && String(_formSched.label || '') !== String(o.label || '')) {
+                        const _v = String(_formSched.label || '').trim() || null;
+                        for (const _gk of psGroupMembers(k)) await psItemSave(_gk, { groupLabel: _v });
+                        if (typeof renderProductScheduleCalendar === 'function') renderProductScheduleCalendar();
+                    }
                     /* [신규 2026-12-22] ✓ 상시 — 켜면 이 일정에 상시판매 전환을 적고, 껐으면 지운다 */
                     if (_formSched.ons !== undefined && psItem(k)) {
                         const _gi = psItem(k), _pp = uploadProducts[_gi.idx];
@@ -39380,7 +39392,7 @@ ${oneDay ? '' : ((!vs.visitDays && vs.days && vs.days[0] < VISIT_START)
                         }
                     }
                     else {
-                        const _it = await psItemAdd(_i, _formSched);
+                        const _it = await psItemAdd(_i, { ..._formSched, groupLabel: String(_formSched.label || '').trim() || null });   // [신규 2026-12-22] 일정 이름
                         if (_it) {
                             if (_formSched.ons) await psItemSave(_it.key, fspOnsFields(uploadProducts[_i], _formSched.ons), true);   // [신규 2026-12-22] ✓ 상시
                             if (Number(_formSched.repeat) > 0) await psSetRepeat(_it.key, _formSched.repeat);   // [신규 2026-10-10] 반복도 같이
