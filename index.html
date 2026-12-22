@@ -24184,12 +24184,14 @@
                     const vTop = vv ? vv.offsetTop : 0, vBot = vTop + (vv ? vv.height : window.innerHeight);
                     const out = rr.bottom < vTop || rr.top > vBot || !el.offsetParent;
                     p.style.visibility = out ? 'hidden' : '';
-                    if (!out) { p.style.top = (rr.bottom + 4) + 'px'; p.style.left = Math.max(8, Math.min(window.innerWidth - 328, rr.left - 60)) + 'px'; }
+                    if (!out) { p.style.top = gPricePopTop(rr, p, vTop, vBot) + 'px'; p.style.left = Math.max(8, Math.min(window.innerWidth - 328, rr.left - 60)) + 'px'; }
                 };
+                window.__gPriceCostFollowFn = follow;
                 window.addEventListener('scroll', follow, { passive: true, capture: true });
                 window.addEventListener('resize', follow, { passive: true });
                 if (window.visualViewport) { window.visualViewport.addEventListener('resize', follow, { passive: true }); window.visualViewport.addEventListener('scroll', follow, { passive: true }); }
             }
+            const gPopPlace = () => { try { window.__gPriceCostFollowFn && window.__gPriceCostFollowFn(); } catch (e) { } };
             if (!again) {
                 // 기준은 누른 칸이 아닌 칸 중 값이 있는 것 먼저 (공구가 → 상시가 → 정상가)
                 const others = PRICE_FIELDS.map(x => x[0]).filter(id => id !== input.id);
@@ -24197,6 +24199,7 @@
             }
             pop.innerHTML = '<div id="pcp-cost"><span style="color:#94a3b8;">매입가 찾는 중…</span></div><div id="pcp-calc"></div>';
             gPcalcPaint();
+            gPopPlace();
             const code = gFormProductCode(), name = (document.getElementById('productName') || {}).value || '';
             let po = gFormLatestPo(code, name);
             try {
@@ -24211,6 +24214,7 @@
             box.innerHTML = '<div style="display:flex; align-items:baseline; gap:6px; margin-bottom:6px;">🧾 매입 ' + u.toLocaleString() + '원'
                 + '<small style="font-weight:700; color:#94a3b8; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">' + gEscapeHtml((/^\d{4}-\d{2}-\d{2}/.test(String(po.date || '')) ? String(po.date).slice(5, 10).replace('-', '/') + ' 발주' : '발주일 없음') + ' · ' + (po.supplier || '') + (po.productCode ? ' · ' + po.productCode : '')) + '</small></div>'
                 + '<div style="display:flex; gap:6px;">' + btn('20%', up(u / 0.8)) + btn('30%', up(u / 0.7)) + '</div>';
+            gPopPlace();
         }
         // [신규 2026-10-13] 가격 칸에서 Enter — 상품 저장(등록 완료) 대신 적은 값을 넣고 창을 닫는다 (사장님 요청)
         function gPriceEnter(e, el) {
@@ -24218,6 +24222,17 @@
             e.preventDefault();
             el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true }));
             gPriceCostHide(true);
+        }
+        /* [신규 2026-12-22] 폰에서 가격 칸을 다시 누르면 아이폰 '붙여넣기·선택' 메뉴가 칸 바로 밑에 떠서 매입가 창을 가렸다 (사장님 지적).
+           손가락 화면이면 그 메뉴 자리(약 56px)를 비우고 띄우고, 밑에 자리가 없으면 칸 위로 올린다 */
+        function gPricePopTop(rr, p, vTop, vBot) {
+            const touch = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+            if (!touch) return rr.bottom + 4;
+            const gap = 58, h = (p && p.offsetHeight) || 90;
+            const below = rr.bottom + gap;
+            if (below + h <= vBot - 4) return below;
+            const above = rr.top - gap - h;
+            return above >= vTop + 4 ? above : below;
         }
         function gPriceCostHide(now) {
             clearTimeout(gPriceCostTimer);
