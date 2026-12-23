@@ -5535,7 +5535,7 @@
                         '</div>';
                     document.body.appendChild(box);
                     { const q = document.getElementById('src-sch-q'), rp = document.getElementById('src-sch-rep');
-                      const flt = () => { const v = String((q || {}).value || '').toLowerCase().replace(/\s+/g, ''), rep = !!(rp && rp.checked); box.querySelectorAll('#src-sch-units [data-q]').forEach(el => { el.style.display = ((!v || psUnitQNorm(el.dataset.q).includes(v)) && (rep || el.dataset.rep !== '1')) ? '' : 'none'; }); };   // [수정 2026-12-23] 숫자 사이 띄어쓰기는 지우지 않는다 (psUnitQNorm)
+                      const flt = () => { gRepChipPaint(rp); const v = String((q || {}).value || '').toLowerCase().replace(/\s+/g, ''), rep = !!(rp && rp.checked); box.querySelectorAll('#src-sch-units [data-q]').forEach(el => { el.style.display = ((!v || psUnitQNorm(el.dataset.q).includes(v)) && (rep || el.dataset.rep !== '1')) ? '' : 'none'; }); };   // [수정 2026-12-23] 숫자 사이 띄어쓰기는 지우지 않는다 (psUnitQNorm)
                       if (q) q.oninput = flt;
                       if (rp) rp.onchange = flt;
                       flt(); }
@@ -23659,7 +23659,7 @@
                     <div style="display:flex; gap:6px; align-items:center;">
                         <input type="search" id="fsp-unit-q" placeholder="🔍 일정·상품 검색" autocomplete="off" oninput="fspUnitFilter()" style="flex:1 1 auto; min-width:0; height:34px; padding:0 10px; border:1.5px solid #cbd5e1; border-radius:8px; font-size:13px; font-weight:700; box-sizing:border-box;">
                         <!-- [신규 2026-12-22] 매주반복 포함 — 기본은 꺼서 반복 일정을 빼고 보여 준다 (사장님 요청) -->
-                        <label style="flex:0 0 auto; display:flex; align-items:center; gap:4px; height:34px; padding:0 8px; border:1.5px solid #cbd5e1; border-radius:8px; font-size:12px; font-weight:800; color:#475569; cursor:pointer; margin:0; white-space:nowrap;"><input type="checkbox" id="fsp-unit-rep" onchange="fspUnitFilter()" style="margin:0;"> 매주반복 포함</label>
+                        <label style="flex:0 0 auto; display:flex; align-items:center; gap:4px; height:34px; padding:0 8px; border:1.5px solid #cbd5e1; border-radius:8px; font-size:12px; font-weight:800; color:#475569; cursor:pointer; margin:0; white-space:nowrap;"><input type="checkbox" id="fsp-unit-rep" onchange="fspUnitFilter()" style="width:16px !important; height:16px !important; position:static !important; opacity:1 !important; pointer-events:auto !important; margin:0 !important; accent-color:#2563eb;"> 매주반복 포함</label>
                     </div>
                     <div id="fsp-units" style="display:flex; flex-direction:column; gap:5px; max-height:220px; overflow:auto;">
                         ${units.map(u => { const it = psItem(u[0]); const q = [psGroupName(u[0]), String(psItemSummary(it) || '').replace(/<[^>]+>/g, ' ')].concat(u.map(k => { const x = psItem(k); return x && uploadProducts[x.idx] ? uploadProducts[x.idx].name : ''; })).join(' ');
@@ -23703,8 +23703,16 @@
         /* [신규 2026-12-23] 일정 검색용 글자 — 띄어쓰기를 지우되 숫자와 숫자 사이는 '|'로 남긴다 (사장님 지적 — '31'을 찾으면
            '12/23 15:00'이 '12/2315:00'으로 붙어 23·15의 3·1에 걸렸다). '12월 31일'은 '12월31일'로 그대로 찾아진다 */
         function psUnitQNorm(s) { return String(s || '').toLowerCase().replace(/(\d)\s+(?=\d)/g, '$1|').replace(/\s+/g, ''); }
+        /* [신규 2026-12-23] '매주반복 포함' 단추 — 켜면 파랗게 (사장님 지적 — 눌렸는지 안 눌렸는지 안 보였다) */
+        function gRepChipPaint(cb) {
+            const l = cb && cb.parentElement; if (!l) return;
+            l.style.borderColor = cb.checked ? '#2563eb' : '#cbd5e1';
+            l.style.background = cb.checked ? '#eff6ff' : '#fff';
+            l.style.color = cb.checked ? '#1d4ed8' : '#475569';
+        }
         function fspUnitFilter() {
             const v = String((document.getElementById('fsp-unit-q') || {}).value || '').toLowerCase().replace(/\s+/g, '');
+            gRepChipPaint(document.getElementById('fsp-unit-rep'));
             const rep = !!(document.getElementById('fsp-unit-rep') || {}).checked;   // [신규 2026-12-22] 꺼져 있으면 반복 일정은 숨김 (고른 일정은 그대로 보임)
             document.querySelectorAll('#fsp-units [data-q]').forEach(el => {
                 el.style.display = ((!v || psUnitQNorm(el.dataset.q).includes(v)) && (rep || el.dataset.rep !== '1')) ? '' : 'none';
