@@ -23550,8 +23550,9 @@
             const b = document.getElementById('btnFormSched');
             if (!b) return;
             const s = uploadFormSched;
+            b.title = '';
             if (s && s.off) b.innerText = '📅 끔';   // [신규 2026-10-13] 걸린 일정을 꺼 둠 — 저장하면 빠진다
-            else if (s && s.addTo) b.innerText = '📥 ' + (typeof psItem === 'function' && psItem(s.addTo) ? String(psGroupName(s.addTo)).slice(0, 8) : '담기');   // [신규 2026-12-22] 있는 일정에 담기
+            else if (s && s.addTo) { const _n = (typeof psItem === 'function' && psItem(s.addTo)) ? String(psGroupName(s.addTo)) : ''; b.innerText = '📥 담기 ' + (_n ? _n.slice(0, 10) : ''); b.title = _n ? `'${_n}' 일정에 담기로 정함 — 상품을 저장하면 담겨요` : ''; }   // [신규 2026-12-22] 있는 일정에 담기 · [수정 2026-12-23] '담기'를 붙여 알아보기 쉽게
             else if (s) { const d = new Date(psOpenAt(s.releaseAt)); b.innerText = `📅 ${d.getMonth() + 1}/${d.getDate()}`; }
             else b.innerText = '📅 일정';
             b.classList.toggle('active', !!s && !s.off);
@@ -23598,7 +23599,16 @@
             box.onclick = e => { if (e.target === box) box.remove(); };
             box.innerHTML = `<div style="background:#fff; border-radius:14px; width:min(420px,100%); max-height:90vh; overflow:auto; padding:16px; box-sizing:border-box;">
                 <div style="font-size:14px; font-weight:900; margin-bottom:4px;">📅 노출일정${s && s.key ? ' <span style="font-size:11px; font-weight:800; color:#2563eb;">· 지금 걸린 일정</span>' : ''}</div>
-                ${addToKey && psItem(addToKey) ? `<div style="font-size:11.5px; font-weight:800; color:#15803d; background:#f0fdf4; border:1px solid #bbf7d0; border-radius:8px; padding:6px 8px; margin-bottom:6px;">📥 '${gEscapeHtml(psGroupName(addToKey))}' 일정에 담기로 했어요 — 아래 칸을 고치고 '정하기'를 누르면 새 일정으로 바뀌어요</div>` : ''}
+                ${/* [수정 2026-12-23] 고른 일정을 크게 보여 준다 (사장님 지적 — 일정을 누르고 나서 고정됐는지 몰랐다). 담기 취소·확인 단추 */''}
+                ${addToKey && psItem(addToKey) ? `<div id="fsp-addto-box" style="background:#f0fdf4; border:2px solid #22c55e; border-radius:10px; padding:8px 10px; margin:4px 0 8px;">
+                    <div style="font-size:11px; font-weight:800; color:#15803d;">✅ 이 일정에 담기로 정했어요 (상품을 저장하면 담겨요)</div>
+                    <div style="font-size:13.5px; font-weight:900; color:#0f172a; margin-top:2px;">📥 ${gEscapeHtml(psGroupName(addToKey))}</div>
+                    <div style="font-size:11px; font-weight:700; color:#475569; margin-top:1px;">${psItemSummary(psItem(addToKey)) || ''}${s && s.ons ? ' · 🏪 상시 켬' : ''}</div>
+                    <div style="display:flex; gap:6px; margin-top:8px;">
+                        <button type="button" onclick="fspAddToCancel()" style="flex:1; height:34px; border:1.5px solid #fecaca; background:#fff; color:#dc2626; border-radius:8px; font-size:12px; font-weight:800; cursor:pointer;">담기 취소</button>
+                        <button type="button" onclick="document.getElementById('form-sched-pick').remove()" style="flex:1.4; height:34px; border:none; background:#16a34a; color:#fff; border-radius:8px; font-size:12px; font-weight:800; cursor:pointer;">✔ 확인 (닫기)</button>
+                    </div>
+                    <div style="font-size:10.5px; font-weight:700; color:#64748b; margin-top:6px;">아래 칸을 고치고 '정하기'를 누르면 담기 대신 새 일정이 돼요</div></div>` : ''}
                 <div style="font-size:11px; font-weight:700; color:#64748b; margin-bottom:10px;">${s && s.off ? '<b style="color:#dc2626;">꺼 둠 — 상품을 저장하면 이 일정이 빠져요</b>' : s && s.key ? '고치고 상품을 저장하면 이 일정이 바뀌어요 (노출일정 달력에도 그대로)' : '상품을 저장하면 이 일정이 노출일정 달력에 담겨요'}. 고른 시각에 손님 화면에 올라가고 카톡 알림도 떠요</div>
                 <div style="display:flex; flex-direction:column; gap:6px;">
                     ${/* [신규 2026-12-22] 일정 이름 (사장님 요청 — 소싱 달력 '일정 추가' 창과 같게). 비우면 상품 이름으로 보인다 */''}
@@ -23722,8 +23732,17 @@
             uploadFormSched = { addTo: key, releaseAt: Number(src.releaseAt) || null, expireAt: Number(src.expireAt) || null, pickup: psItemPickup(src) || null, repeat: 0, ons };
             if (isShowWeekly) { isShowWeekly = false; updateExposureButtonsUI(); }
             paintFormSchedBtn();
-            document.getElementById('form-sched-pick').remove();
-            showToast(`📥 '${psGroupName(key)}' 일정에 담을게요 — 상품을 저장하면 담겨요`);
+            /* [수정 2026-12-23] 창을 닫지 않고 다시 그려, 맨 위에 고른 일정(✅)이 크게 보이게 한다 (사장님 지적 — 고정됐는지 몰랐다) */
+            openFormSchedule();
+            { const bx = document.getElementById('form-sched-pick'); if (bx && bx.firstElementChild) bx.firstElementChild.scrollTop = 0; }
+            showToast(`📥 '${psGroupName(key)}' 일정에 담기로 정했어요 — 상품을 저장하면 담겨요`);
+        }
+        // [신규 2026-12-23] 고른 '있는 일정에 담기'를 취소하고 창을 다시 그린다
+        function fspAddToCancel() {
+            uploadFormSched = null;
+            paintFormSchedBtn();
+            openFormSchedule();
+            showToast('📥 담기를 취소했어요');
         }
         function fspRelMs() {
             const d = (document.getElementById('fsp-date') || {}).value, _hv = (document.getElementById('fsp-hour') || {}).value, h = (_hv === undefined || _hv === '') ? PS_DEFAULT_SLOT : Number(_hv);   // 00시(0)도 그대로
