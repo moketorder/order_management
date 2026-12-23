@@ -23693,6 +23693,7 @@
             fspSyncPickup();
             fspPaintOns();
             fspUnitFilter();
+            fspTapFix(box);
         }
         function fspPaintOns() {
             const b = document.getElementById('fsp-ons-btn'), bx = document.getElementById('fsp-ons-box'); if (!b) return;
@@ -23767,6 +23768,23 @@
             openFormSchedule();
             { const bx = document.getElementById('form-sched-pick'); if (bx && bx.firstElementChild) bx.firstElementChild.scrollTop = 0; }
             showToast(`📥 '${psGroupName(key)}' 일정에 담기로 정했어요 — 상품을 저장하면 담겨요`);
+        }
+        /* [신규 2026-12-23] 아이폰에서 목록 단추를 두 번 눌러야 되던 것 (사장님 지적) — 목록을 밀던 중이거나 검색 자판이 떠 있으면
+           첫 터치가 '스크롤 멈춤·자판 닫기'로 쓰이고 단추는 안 눌렸다. 손가락을 거의 안 움직인 터치는 바로 누른 것으로 본다 */
+        function fspTapFix(root) {
+            if (!root) return;
+            root.querySelectorAll('#fsp-units button[onclick], button[onclick^="fspPickMine"], button[onclick^="fspNewSched"], button[onclick^="fspAddToCancel"]').forEach(el => {
+                if (el.dataset.tapfix) return; el.dataset.tapfix = '1';
+                let sx = 0, sy = 0, st = 0;
+                el.addEventListener('touchstart', e => { const t = e.touches[0]; sx = t.clientX; sy = t.clientY; st = Date.now(); }, { passive: true });
+                el.addEventListener('touchend', e => {
+                    const t = e.changedTouches[0]; if (!t) return;
+                    if (Math.abs(t.clientX - sx) > 10 || Math.abs(t.clientY - sy) > 10 || Date.now() - st > 800) return;   // 민 것·오래 누른 것은 그대로
+                    e.preventDefault();   // 브라우저의 늦은 click 이 한 번 더 오지 않게
+                    try { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); } catch (x) { }
+                    el.click();
+                }, { passive: false });
+            });
         }
         // [신규 2026-12-23] 이 상품에 걸린 일정 하나를 골라 고치는 창으로 (상품을 저장하면 그 일정이 바뀐다)
         function fspPickMine(key) {
