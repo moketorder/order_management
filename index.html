@@ -5552,6 +5552,17 @@
                         if (s) s.style.display = onsOn[i] ? '' : 'none';
                     };
                     rows.forEach((x, i) => paintOns(i));
+                    /* [수정 2026-12-23] 상시가 꺼진 상품이 있으면 묻고, '상시 켜고 등록'을 고르면 그 줄들의 ✓ 상시를 켠다 (사장님 요청).
+                       분류탭이 정해져 있으면 그대로 이어서 등록하고, 없으면 분류탭 칸을 보여 주고 멈춘다. ix = 물어볼 줄 번호들 */
+                    const askOns = async ix => {
+                        const v = await psAskOnsiteOff(ix.map(i => uploadProducts[rows[i].idx].name), true);
+                        if (!v) return false;
+                        if (v === 'go') return true;
+                        ix.forEach(i => { onsOn[i] = true; paintOns(i); });
+                        const k = ix.find(i => !String((box.querySelector('[data-ontab="' + i + '"]') || {}).value || ''));
+                        if (k != null) { showToast('🏪 상시를 켰어요 — 분류탭을 골라 주세요'); const s = box.querySelector('[data-ontab="' + k + '"]'); if (s) s.focus(); return false; }
+                        return true;
+                    };
                     box.onclick = async e => {
                         if (e.target === box) return box.remove();
                         const b = e.target.closest('button'); if (!b || b.disabled) return;
@@ -5562,7 +5573,7 @@
                             /* [수정 2026-11-25] 담기에서도 '✓ 상시'를 지킨다 (사장님 지적 — 상시를 켜고 담았는데 무시됐다) */
                             { const k = rows.findIndex((x, i) => onsOn[i] && !String((box.querySelector('[data-ontab="' + i + '"]') || {}).value || '')); if (k >= 0) { showToast('🏪 상시판매 분류탭을 골라 주세요'); const s = box.querySelector('[data-ontab="' + k + '"]'); if (s) s.focus(); return; } }
                             /* [신규 2026-12-22] 상시가 꺼진 상품이 있으면 그대로 담을지 묻는다 (사장님 요청) */
-                            if ((await psAskOnsiteOff(rows.filter((x, i) => !onsOn[i] && !have.has((uploadProducts[x.idx] || {}).sid) && psNeedOnsAsk(uploadProducts[x.idx])).map(x => uploadProducts[x.idx].name), false)) !== 'go') return;
+                            if (!(await askOns(rows.map((x, i) => i).filter(i => !onsOn[i] && !have.has((uploadProducts[rows[i].idx] || {}).sid) && psNeedOnsAsk(uploadProducts[rows[i].idx]))))) return;
                             b.disabled = true;
                             try {
                                 if (typeof psUndoMark === 'function') psUndoMark('소싱 — 있는 일정에 담기');
@@ -5619,7 +5630,7 @@
                         const onsTab = i => String((box.querySelector('[data-ontab="' + i + '"]') || {}).value || '');
                         { const k = rows.findIndex((x, i) => onsOn[i] && !onsTab(i)); if (k >= 0) { showToast('🏪 상시판매 분류탭을 골라 주세요'); const s = box.querySelector('[data-ontab="' + k + '"]'); if (s) s.focus(); return; } }
                         /* [신규 2026-12-22] 상시가 꺼진 상품이 있으면 그대로 등록할지 묻는다 (사장님 요청) */
-                        if ((await psAskOnsiteOff(rows.filter((x, i) => !onsOn[i] && psNeedOnsAsk(uploadProducts[x.idx])).map(x => uploadProducts[x.idx].name), false)) !== 'go') return;
+                        if (!(await askOns(rows.map((x, i) => i).filter(i => !onsOn[i] && psNeedOnsAsk(uploadProducts[rows[i].idx]))))) return;
                         b.disabled = true;
                         try {
                             if (typeof psSchedLoaded !== 'undefined' && !psSchedLoaded) await psLoadSchedules();
@@ -23688,16 +23699,23 @@
         }
         // 있는 일정에 담기 — 상품을 저장할 때 그 일정 묶음에 담는다 (같은 노출·마감·픽업)
         // [신규 2026-12-22] 상품 일정 창에서 상시가 꺼져 있으면 묻는다 (사다드림 상품은 안 묻는다)
+        // [수정 2026-12-23] '상시 켜고 등록'도 고를 수 있다 (사장님 요청) — 고르면 창의 ✓ 상시를 켜고 그 값으로 이어 간다.
+        //  돌려주는 값: { ons } (이어 가기 — ons는 켰으면 새 값) · null (멈춤: 돌아가기, 또는 분류탭을 골라야 함)
         async function fspAskOnsOff(ons) {
-            if (ons) return true;
-            if ((document.getElementById('productIsSada') || {}).checked) return true;
+            if (ons) return { ons };
+            if ((document.getElementById('productIsSada') || {}).checked) return { ons };
             const nm = String((document.getElementById('productName') || {}).value || '').trim() || '이 상품';
-            return (await psAskOnsiteOff([nm], false)) === 'go';
+            const v = await psAskOnsiteOff([nm], true);
+            if (!v) return null;
+            if (v === 'go') return { ons };
+            const b = document.getElementById('fsp-ons-btn'); if (b) { b.dataset.on = '1'; fspPaintOns(); }
+            if (!String((document.getElementById('fsp-ons-tab') || {}).value || '')) { showToast('🏪 상시를 켰어요 — 분류탭을 골라 주세요'); const t = document.getElementById('fsp-ons-tab'); if (t) t.focus(); return null; }
+            const n = fspReadOns(); return n ? { ons: n } : null;
         }
         async function fspAddTo(key) {
             const src = psItem(key); if (!src) { showToast('그 일정을 못 찾았어요'); return; }
-            const ons = fspReadOns(); if (ons === false) return;
-            if (!(await fspAskOnsOff(ons))) return;
+            let ons = fspReadOns(); if (ons === false) return;
+            { const a = await fspAskOnsOff(ons); if (!a) return; ons = a.ons; }
             uploadFormSched = { addTo: key, releaseAt: Number(src.releaseAt) || null, expireAt: Number(src.expireAt) || null, pickup: psItemPickup(src) || null, repeat: 0, ons };
             if (isShowWeekly) { isShowWeekly = false; updateExposureButtonsUI(); }
             paintFormSchedBtn();
@@ -23752,8 +23770,8 @@
             const old = uploadFormSched;
             const repeat = Number((document.getElementById('fsp-repeat') || {}).value) || 0;   // [신규 2026-10-10]
             if (repeat && exp && (exp - rel) > repeat * 7 * 86400000) { showToast(`⚠️ 판매 기간이 ${repeat === 1 ? '1주' : repeat + '주'}보다 길어서 다음 차례와 겹쳐요`); return; }
-            const ons = fspReadOns(); if (ons === false) return;   // [신규 2026-12-22] ✓ 상시
-            if (!(old && old.key) && !(await fspAskOnsOff(ons))) return;   // [신규 2026-12-22] 새 일정인데 상시가 꺼져 있으면 묻는다
+            let ons = fspReadOns(); if (ons === false) return;   // [신규 2026-12-22] ✓ 상시
+            if (!(old && old.key)) { const a = await fspAskOnsOff(ons); if (!a) return; ons = a.ons; }   // [신규 2026-12-22] 새 일정인데 상시가 꺼져 있으면 묻는다 · [수정 2026-12-23] 상시 켜고 등록
             const label = String((document.getElementById('fsp-name') || {}).value || '').trim();   // [신규 2026-12-22] 일정 이름
             uploadFormSched = (old && old.key) ? { ...old, releaseAt: rel, expireAt: exp, pickup, repeat, off: false, ons, label } : { releaseAt: rel, expireAt: exp, pickup, repeat, ons, label };
             // [신규 2026-10-10] 매주 노출 상품에 일정을 정하면 매주 노출을 끈다 (저장할 때 함께 저장 — 매주 노출이면 일정을 못 건다)
