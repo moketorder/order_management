@@ -23593,12 +23593,33 @@
                 } catch (e) { units = []; }
             }
             const addToKey = s && s.addTo ? s.addTo : '';
+            /* [신규 2026-12-23] 이 상품에 걸린 일정 목록 (사장님 요청 — 어떤 일정이 걸려 있는지 보고, 눌러서 고친다).
+               판매 중·올라갈 일정만 (끝난 일정은 노출일정 달력에서). 누르면 그 일정을 고치는 창으로, '+ 새 일정'은 새로 거는 창으로 */
+            let mine = [];
+            try {
+                const _now = Date.now();
+                mine = base0.sid ? psItemsOfSid(base0.sid).filter(it => psIsActive(it) || psOpenAt(it.releaseAt) > _now || (Number(it.expireAt) || 0) > _now)
+                    .sort((a, b) => Number(a.releaseAt || 0) - Number(b.releaseAt || 0)) : [];
+            } catch (e) { mine = []; }
+            const mineHtml = mine.length ? `<div style="background:#f8fafc; border:1.5px solid #cbd5e1; border-radius:10px; padding:8px; margin:4px 0 8px;">
+                <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; margin-bottom:6px;">
+                    <span style="font-size:12px; font-weight:900; color:#0f172a;">📋 이 상품에 걸린 일정 ${mine.length}개 <span style="font-weight:700; color:#94a3b8;">(누르면 고쳐요)</span></span>
+                    <button type="button" onclick="fspNewSched()" style="flex:0 0 auto; height:28px; padding:0 10px; border:1.5px solid ${s && !s.key && !s.addTo ? '#2563eb' : '#cbd5e1'}; background:${s && !s.key && !s.addTo || !s ? '#eff6ff' : '#fff'}; color:#1d4ed8; border-radius:7px; font-size:11.5px; font-weight:900; cursor:pointer;">+ 새 일정</button>
+                </div>
+                <div style="display:flex; flex-direction:column; gap:5px; max-height:180px; overflow:auto;">
+                ${mine.map(it => { const cur = s && s.key === it.key; const live = psIsActive(it);
+                    const tag = live ? '<span style="color:#15803d;">🟢 판매중</span>' : '<span style="color:#64748b;">⚪ 올라갈 일정</span>';
+                    return `<button type="button" onclick="fspPickMine('${gEscapeHtml(it.key)}')" style="text-align:left; padding:7px 9px; border:${cur ? '2px solid #2563eb' : '1px solid #dbeafe'}; border-radius:8px; background:${cur ? '#eff6ff' : '#fff'}; cursor:pointer; font-family:inherit;">
+                        <div style="font-size:12.5px; font-weight:800; color:#0f172a;">${cur ? '✏️ ' : ''}${gEscapeHtml(psGroupName(it.key))} <span style="font-size:10.5px; font-weight:800;">${tag}${cur ? ' · <span style="color:#2563eb;">지금 고치는 중</span>' : ''}${it.toOnsite ? ' · 🏪 상시' : ''}</span></div>
+                        <div style="font-size:11px; font-weight:700; color:#64748b;">${psItemSummary(it) || ''}</div></button>`; }).join('')}
+                </div></div>` : '';
             let box = document.getElementById('form-sched-pick');
             if (!box) { box = document.createElement('div'); box.id = 'form-sched-pick'; document.body.appendChild(box); }
             box.style.cssText = 'position:fixed; inset:0; z-index:10060; background:rgba(15,23,42,0.45); display:flex; align-items:center; justify-content:center; padding:16px;';
             box.onclick = e => { if (e.target === box) box.remove(); };
             box.innerHTML = `<div style="background:#fff; border-radius:14px; width:min(420px,100%); max-height:90vh; overflow:auto; padding:16px; box-sizing:border-box;">
-                <div style="font-size:14px; font-weight:900; margin-bottom:4px;">📅 노출일정${s && s.key ? ' <span style="font-size:11px; font-weight:800; color:#2563eb;">· 지금 걸린 일정</span>' : ''}</div>
+                <div style="font-size:14px; font-weight:900; margin-bottom:4px;">📅 노출일정${s && s.key ? ' <span style="font-size:11px; font-weight:800; color:#2563eb;">· 걸린 일정 고치기</span>' : (mine.length && !addToKey ? ' <span style="font-size:11px; font-weight:800; color:#16a34a;">· 새 일정 추가</span>' : '')}</div>
+                ${mineHtml}
                 ${/* [수정 2026-12-23] 고른 일정을 크게 보여 준다 (사장님 지적 — 일정을 누르고 나서 고정됐는지 몰랐다). 담기 취소·확인 단추 */''}
                 ${addToKey && psItem(addToKey) ? `<div id="fsp-addto-box" style="background:#f0fdf4; border:2px solid #22c55e; border-radius:10px; padding:8px 10px; margin:4px 0 8px;">
                     <div style="font-size:11px; font-weight:800; color:#15803d;">✅ 이 일정에 담기로 정했어요 (상품을 저장하면 담겨요)</div>
@@ -23746,6 +23767,22 @@
             openFormSchedule();
             { const bx = document.getElementById('form-sched-pick'); if (bx && bx.firstElementChild) bx.firstElementChild.scrollTop = 0; }
             showToast(`📥 '${psGroupName(key)}' 일정에 담기로 정했어요 — 상품을 저장하면 담겨요`);
+        }
+        // [신규 2026-12-23] 이 상품에 걸린 일정 하나를 골라 고치는 창으로 (상품을 저장하면 그 일정이 바뀐다)
+        function fspPickMine(key) {
+            const it = psItem(key); if (!it) { showToast('그 일정을 못 찾았어요'); return; }
+            const p = uploadProducts[it.idx] || {};
+            const s0 = { releaseAt: Number(it.releaseAt), expireAt: Number(it.expireAt) || null, pickup: psItemPickup(it) || null, repeat: Number(p.repeatWeeks) || 0, label: String(it.groupLabel || '') };
+            uploadFormSched = { ...s0, key: it.key, orig: { ...s0 } };
+            paintFormSchedBtn();
+            openFormSchedule();
+        }
+        // [신규 2026-12-23] 걸린 일정이 있어도 새 일정을 하나 더 건다
+        function fspNewSched() {
+            uploadFormSched = null;
+            paintFormSchedBtn();
+            openFormSchedule();
+            showToast('📅 새 일정을 정해 주세요 — 걸린 일정은 그대로예요');
         }
         // [신규 2026-12-23] 고른 '있는 일정에 담기'를 취소하고 창을 다시 그린다
         function fspAddToCancel() {
