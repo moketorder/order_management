@@ -5535,7 +5535,7 @@
                         '</div>';
                     document.body.appendChild(box);
                     { const q = document.getElementById('src-sch-q'), rp = document.getElementById('src-sch-rep');
-                      const flt = () => { const v = String((q || {}).value || '').toLowerCase().replace(/\s+/g, ''), rep = !!(rp && rp.checked); box.querySelectorAll('#src-sch-units [data-q]').forEach(el => { el.style.display = ((!v || String(el.dataset.q || '').toLowerCase().replace(/\s+/g, '').includes(v)) && (rep || el.dataset.rep !== '1')) ? '' : 'none'; }); };
+                      const flt = () => { const v = String((q || {}).value || '').toLowerCase().replace(/\s+/g, ''), rep = !!(rp && rp.checked); box.querySelectorAll('#src-sch-units [data-q]').forEach(el => { el.style.display = ((!v || psUnitQNorm(el.dataset.q).includes(v)) && (rep || el.dataset.rep !== '1')) ? '' : 'none'; }); };   // [수정 2026-12-23] 숫자 사이 띄어쓰기는 지우지 않는다 (psUnitQNorm)
                       if (q) q.oninput = flt;
                       if (rp) rp.onchange = flt;
                       flt(); }
@@ -23690,11 +23690,14 @@
             return { toOnsite: true, toOnsiteDone: null, toOnsiteTab: (ons.tab && ons.tab !== psPrevOnsiteTab(pp)) ? ons.tab : null,
                 toOnsiteShelf: ons.shelf !== String(pp.shelf || '') ? (ons.shelf || '-') : null, toOnsitePrice: ons.price > 0 ? ons.price : null };
         }
+        /* [신규 2026-12-23] 일정 검색용 글자 — 띄어쓰기를 지우되 숫자와 숫자 사이는 '|'로 남긴다 (사장님 지적 — '31'을 찾으면
+           '12/23 15:00'이 '12/2315:00'으로 붙어 23·15의 3·1에 걸렸다). '12월 31일'은 '12월31일'로 그대로 찾아진다 */
+        function psUnitQNorm(s) { return String(s || '').toLowerCase().replace(/(\d)\s+(?=\d)/g, '$1|').replace(/\s+/g, ''); }
         function fspUnitFilter() {
             const v = String((document.getElementById('fsp-unit-q') || {}).value || '').toLowerCase().replace(/\s+/g, '');
             const rep = !!(document.getElementById('fsp-unit-rep') || {}).checked;   // [신규 2026-12-22] 꺼져 있으면 반복 일정은 숨김 (고른 일정은 그대로 보임)
             document.querySelectorAll('#fsp-units [data-q]').forEach(el => {
-                el.style.display = ((!v || String(el.dataset.q || '').toLowerCase().replace(/\s+/g, '').includes(v)) && (rep || el.dataset.rep !== '1')) ? '' : 'none';
+                el.style.display = ((!v || psUnitQNorm(el.dataset.q).includes(v)) && (rep || el.dataset.rep !== '1')) ? '' : 'none';
             });
         }
         // 있는 일정에 담기 — 상품을 저장할 때 그 일정 묶음에 담는다 (같은 노출·마감·픽업)
@@ -38208,7 +38211,7 @@ ${oneDay ? '' : ((!vs.visitDays && vs.days && vs.days[0] < VISIT_START)
             const box = document.getElementById('bsp-units'); if (!box) return;
             let n = 0;
             box.querySelectorAll('[data-q]').forEach(el => {
-                const on = !q || String(el.dataset.q || '').toLowerCase().replace(/\s+/g, '').includes(q);
+                const on = !q || psUnitQNorm(el.dataset.q).includes(q);   // [수정 2026-12-23] 숫자 사이 띄어쓰기는 남긴다
                 el.style.display = on ? '' : 'none'; if (on) n++;
             });
             let none = document.getElementById('bsp-none');
