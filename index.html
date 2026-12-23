@@ -21901,7 +21901,10 @@
             if (allowOn) opts.push({ label: '상시 켜고 등록', value: 'on' });
             opts.push({ label: '돌아가기', value: null });
             const pr = psChoose(`🏪 상시가 꺼져 있어요${list.length > 1 ? ` (상품 ${list.length}개)` : ''}\n${list.slice(0, 3).map(n => '· ' + String(n).slice(0, 22)).join('\n')}${list.length > 3 ? `\n· 외 ${list.length - 3}개` : ''}\n\n픽업일이 지나도 남은 재고가 상시판매로 넘어가지 않아요.\n상시 꺼진 채로 일정을 등록할까요?`, opts);
-            { const b = document.getElementById('ps-confirm-box'); if (b) b.style.zIndex = '2147483600'; }   // 소싱 달력·상품 일정 창보다 위로
+            { const b = document.getElementById('ps-confirm-box'); if (b) { b.style.zIndex = '2147483600';   // 소싱 달력·상품 일정 창보다 위로
+                /* [수정 2026-12-23] 뜬 뒤 0.45초는 안 눌린다 — 아이폰에서 목록을 누른 그 터치가 이 창 가운데 단추('상시 켜고 등록')로
+                   한 번 더 들어가 상시가 저절로 켜지고 일정이 안 걸렸다 (사장님 지적) */
+                b.style.pointerEvents = 'none'; setTimeout(() => { b.style.pointerEvents = ''; }, 450); } }
             return await pr;
         }
         // 'on'을 고른 뒤 — 걸린 일정에 상시판매 전환을 켠다 (분류탭·냉장고 분류·금액을 고르는 창)
@@ -23593,6 +23596,8 @@
                 } catch (e) { units = []; }
             }
             const addToKey = s && s.addTo ? s.addTo : '';
+            // [수정 2026-12-23] 고른 일정(✅)은 목록 맨 위로 (사장님 요청 — 한 줄 표시 대신). 다시 누르면 빠진다
+            if (addToKey) { const _pi = units.findIndex(u => u.includes(addToKey)); if (_pi > 0) units.unshift(units.splice(_pi, 1)[0]); }
             /* [신규 2026-12-23] 이 상품에 걸린 일정 목록 (사장님 요청 — 어떤 일정이 걸려 있는지 보고, 눌러서 고친다).
                판매 중·올라갈 일정만 (끝난 일정은 노출일정 달력에서). 누르면 그 일정을 고치는 창으로, '+ 새 일정'은 새로 거는 창으로 */
             let mine = [];
@@ -23667,8 +23672,6 @@
                 </div>
                 ${units.length ? `<div style="border-top:1px solid #e2e8f0; margin-top:12px; padding-top:10px; display:flex; flex-direction:column; gap:5px;">
                     <div style="font-size:12px; font-weight:800; color:#475569;">있는 일정에 담기 <span style="font-weight:700; color:#94a3b8;">(누르면 그 일정에 같이 올라가요)</span></div>
-                    ${/* [수정 2026-12-23] 고른 일정은 검색창 위에 한 줄로 (사장님 요청 — 큰 초록 상자 대신). 그 일정을 다시 누르면 빠진다 */''}
-                    ${addToKey && psItem(addToKey) ? `<div id="fsp-addto-line" style="font-size:12px; font-weight:800; color:#15803d; background:#f0fdf4; border:1px solid #bbf7d0; border-radius:7px; padding:5px 8px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">✅ 담을 일정: ${gEscapeHtml(psGroupName(addToKey))}${psItemPickup(psItem(addToKey)) ? ' · 🚚 ' + gEscapeHtml(String(psItemPickup(psItem(addToKey))).slice(5).replace('-', '/')) + ' 픽업' : ''} <span style="color:#94a3b8; font-weight:700;">(다시 누르면 빠져요)</span></div>` : ''}
                     <div style="display:flex; gap:6px; align-items:center;">
                         <input type="search" id="fsp-unit-q" placeholder="🔍 일정·상품 검색" autocomplete="off" oninput="fspUnitFilter()" style="flex:1 1 auto; min-width:0; height:34px; padding:0 10px; border:1.5px solid #cbd5e1; border-radius:8px; font-size:13px; font-weight:700; box-sizing:border-box;">
                         <!-- [신규 2026-12-22] 매주반복 포함 — 기본은 꺼서 반복 일정을 빼고 보여 준다 (사장님 요청) -->
@@ -23746,7 +23749,17 @@
             if (!v) return null;
             if (v === 'go') return { ons };
             const b = document.getElementById('fsp-ons-btn'); if (b) { b.dataset.on = '1'; fspPaintOns(); }
-            if (!String((document.getElementById('fsp-ons-tab') || {}).value || '')) { showToast('🏪 상시를 켰어요 — 분류탭을 골라 주세요'); const t = document.getElementById('fsp-ons-tab'); if (t) t.focus(); return null; }
+            /* [수정 2026-12-23] 분류탭이 비어 있으면 멈추지 않고 분류탭 고르는 창을 띄워, 고르면 그대로 이어서 건다 (사장님 지적 — 일정이 안 걸렸다) */
+            if (!String((document.getElementById('fsp-ons-tab') || {}).value || '')) {
+                const base = (uploadIsEditMode && uploadEditProductKey !== null && uploadProducts[uploadEditProductKey]) || { name: nm };
+                const pr = psOnsiteSetDialog(base);
+                { const bx = document.getElementById('ps-confirm-box'); if (bx) { bx.style.zIndex = '2147483600'; bx.style.pointerEvents = 'none'; setTimeout(() => { bx.style.pointerEvents = ''; }, 450); } }
+                const set = await pr;
+                if (!set) { showToast('🏪 분류탭을 골라 주세요'); return null; }
+                const te = document.getElementById('fsp-ons-tab'); if (te) te.value = set.tab;
+                const se = document.getElementById('fsp-ons-shelf'); if (se && set.shelf != null) se.value = set.shelf === '-' ? '' : set.shelf;
+                const pe = document.getElementById('fsp-ons-price'); if (pe && set.price > 0) pe.value = set.price;
+            }
             const n = fspReadOns(); return n ? { ons: n } : null;
         }
         /* [신규 2026-12-23] 창을 다시 그려도 보던 자리·검색어·매주반복 단추를 그대로 둔다 (담기를 고르거나 뺄 때) */
@@ -23774,6 +23787,7 @@
             paintFormSchedBtn();
             /* [수정 2026-12-23] 창을 닫지 않고 그 자리에서 다시 그린다 — 검색창 위 한 줄(✅ 담을 일정)과 목록의 ✅ 로 보인다 */
             fspRedraw();
+            { const l = document.getElementById('fsp-units'); if (l) l.scrollTop = 0; }   // 고른 일정이 맨 위에 보이게
             showToast(`📥 '${psGroupName(key)}' 일정에 담기로 정했어요 — 상품을 저장하면 담겨요`);
         }
         /* [신규 2026-12-23] 아이폰에서 목록 단추를 두 번 눌러야 되던 것 (사장님 지적) — 목록을 밀던 중이거나 검색 자판이 떠 있으면
