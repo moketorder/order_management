@@ -23880,6 +23880,23 @@
             if (exp && exp <= rel) { showToast('⚠️ 마감 시각은 노출 시각보다 뒤여야 해요'); return; }
             if (exp && pickup && pickup < fMsToDateKey(exp)) { showToast('⚠️ 픽업일은 마감일과 같거나 뒤여야 해요'); return; }
             const old = uploadFormSched;
+            /* [신규 2026-12-26] '있는 일정에 담기'를 골라 둔 채 '정하기'를 누르면 — 시각을 안 바꿨으면 담기 그대로 둔다 (사장님 지적 —
+               목요일 일정에 담았는데 '정하기'를 눌러 같은 시각의 따로 일정이 생겼다: 모온 순수곰탕·햅쌀 떡국떡). 시각을 바꿨으면 새 일정으로 할지 묻는다 */
+            if (old && old.addTo && psItem(old.addTo)) {
+                const src = psItem(old.addTo), same = Number(src.releaseAt || 0) === Number(rel || 0) && Number(src.expireAt || 0) === Number(exp || 0) && String(psItemPickup(src) || '') === String(pickup || '');
+                const pr = same ? null : psChoose(`고른 일정 '${psGroupName(old.addTo)}'과 시각이 달라요.\n\n그 일정에 그대로 담을까요, 바꾼 시각으로 새 일정을 만들까요?`, [{ label: '그대로 담기', value: 'keep', main: true }, { label: '새 일정으로', value: 'new' }, { label: '돌아가기', value: null }]);
+                if (!same) { const b = document.getElementById('ps-confirm-box'); if (b) b.style.zIndex = '2147483600'; }   // 일정 창보다 위로
+                const go = same ? 'keep' : await pr;
+                if (!go) return;
+                if (go === 'keep') {
+                    const ons1 = fspReadOns(); if (ons1 === false) return;
+                    uploadFormSched = { ...old, ons: ons1 };
+                    paintFormSchedBtn();
+                    document.getElementById('form-sched-pick').remove();
+                    showToast(`📥 '${psGroupName(old.addTo)}' 일정에 담아요 — 상품을 저장하면 담겨요`);
+                    return;
+                }
+            }
             const repeat = Number((document.getElementById('fsp-repeat') || {}).value) || 0;   // [신규 2026-10-10]
             if (repeat && exp && (exp - rel) > repeat * 7 * 86400000) { showToast(`⚠️ 판매 기간이 ${repeat === 1 ? '1주' : repeat + '주'}보다 길어서 다음 차례와 겹쳐요`); return; }
             let ons = fspReadOns(); if (ons === false) return;   // [신규 2026-12-22] ✓ 상시
