@@ -5992,9 +5992,11 @@
                         if (refs.some(o => o.r[0] === 'sada' && (o.p.sid || o.p.code) === sid && o.d === q.date)) return;   // [수정 2026-11-14] 같은 번호의 다른 상품은 따로
                         refs.push({ d: q.date, r: ['sada', code], p: { name: String(q.name || '').replace(/^\s*\[사다드림\]\s*/, ''), code, sid, vendor: '사다드림' } });
                     });
+                    /* [신규 2026-12-27] 📦 등록만 한 상품(점선 이름표)도 섬네일에 (사장님 요청) — 달력에 보이는 것과 같은 gSrc.regGb */
+                    (gSrc.regGb || []).forEach(g => { if (inWk(g.date)) refs.push({ d: g.date, r: ['reg', g.sid], p: { name: g.name, code: g.code || '', sid: g.sid || '', vendor: '' } }); });
                     const now = Date.now(), seen = new Set(), items = [];
                     refs.sort((a, b) => a.d.localeCompare(b.d)).forEach(({ d, r, p }) => {
-                        const vendor = r[0] === 'sada' ? '사다드림' : srcVendorOf(r, p);
+                        const vendor = r[0] === 'sada' ? '사다드림' : r[0] === 'reg' ? '' : srcVendorOf(r, p);
                         const key = srcNameKey(vendor, p.name);
                         if (seen.has(d + key)) return; seen.add(d + key);
                         // 이어진 등록 상품 — 연결 기록(reg) → 식별번호 → 이름
@@ -6038,10 +6040,12 @@
                             price: price ? srcThWon(price) + (from ? '~' : '') : '',   // [수정 2026-10-16] 가격은 고치지 않고 늘 상품등록 가격 (사장님 요청)
                             imgs, imgAt: Math.min(+sv.i || 0, Math.max(0, imgs.length - 1)),
                             closed: !!closedWhy, closedWhy, on: true, sun, sunOn: !!sun, early, dlT, dlDay: dlT ? new Date(dlT).getDay() : -1,
-                            salePct: _sale ? _sale.pct : 0, saleOrig: _sale ? _sale.orig : 0
+                            salePct: _sale ? _sale.pct : 0, saleOrig: _sale ? _sale.orig : 0,
+                            reg: r[0] === 'reg'   // [신규 2026-12-27] 📦 등록만 한 상품
                         });
                     });
-                    return items;
+                    // [신규 2026-12-27] 📦 상품이 같은 날 다른 이름표로 이미 들어 있으면(같은 상품에 이어짐) 하나만 — 달력과 같게
+                    return items.filter(it => !it.reg || !it.prod || !items.some(o => o !== it && !o.reg && o.d === it.d && o.prod === it.prod));
                 }
                 function srcThSunText(t) {   // '일요일 오후 6시 주문마감'
                     const h = t.getHours(), m = t.getMinutes();
