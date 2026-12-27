@@ -48154,13 +48154,14 @@ var adjustFontSize = ${gPtAdjustFontSize.toString()};
         document.addEventListener('input', ev => {
             const el = ev.target; if (!isSearch(el)) return;
             if (ev.isComposing) comp = { el, v: el.value, t: Date.now() };
-            else if (comp && comp.el === el && el.value !== comp.v) comp = null;   // 조합이 끝난 뒤 직접 지운 것은 그대로
+            else if (comp && comp.el === el && el.value !== comp.v && !(el.value.length === comp.v.length - 1 && comp.v.startsWith(el.value))) comp = null;   // 다른 글자를 쓰면 잊는다
         }, true);
+        document.addEventListener('keydown', ev => { if (comp && ev.target === comp.el && (ev.key === 'Backspace' || ev.key === 'Delete') && !ev.isComposing) comp = null; }, true);   // 직접 지운 것은 그대로
         const fixLost = el => setTimeout(() => {
             const c = comp; if (!c || c.el !== el) return;
             if (Date.now() - c.t > 1500) { comp = null; return; }
-            if (document.activeElement === el && document.hasFocus()) return;   // 칸에 그대로 있으면(지우개로 지운 것) 손대지 않는다
             comp = null;
+            if (document.activeElement === el && document.hasFocus()) return;   // 칸에 그대로 있으면(지우개로 지운 것) 손대지 않는다
             if (el.value.length === c.v.length - 1 && c.v.startsWith(el.value)) {
                 el.value = c.v;
                 ['input', 'keyup'].forEach(t => el.dispatchEvent(new Event(t, { bubbles: true })));
