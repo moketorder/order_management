@@ -6008,6 +6008,8 @@
                             if (!prod && link) prod = (link.sid && bySid[link.sid]) || (link.code && byCode[link.code]) || null;
                             if (link && Array.isArray(link.many)) many = link.many.map(m => (m.sid && bySid[m.sid]) || (m.code && byCode[m.code])).filter(Boolean);
                             if (!prod) prod = byName[srcNormName(p.name)] || null;
+                            /* [신규 2026-12-27] 같은 식별번호 상품이 요일마다 따로 있으면(1등급 한돈 수요일 P0924 · 목요일 P0924_2) 그날 날짜인 것으로 (사장님 지적 — 수요일 링크가 목요일 상품으로 갔다) */
+                            if (prod && prod.productCode && prod.date !== d) { const same = list.find(q => q.productCode === prod.productCode && q.date === d && !(q.hide === true || q.hide === 'true')); if (same) prod = same; }
                         }
                         // 가격 — 0원이고 옵션이 있으면 가장 싼 옵션 + '~', 묶음 연결(두부·콩나물)도 가장 싼 것 + '~'
                         const optMin = q => { let m = 0; (q && q.options || []).forEach(o => (o.items || []).forEach(it => { const v = +it.price || 0; if (v > 0 && (!m || v < m)) m = v; })); return m; };
