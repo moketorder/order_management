@@ -6033,7 +6033,7 @@
                         const sv = (saved || {})[key] || {};
                         const imgs = (prod && Array.isArray(prod.images) ? prod.images : []).filter(Boolean);
                         items.push({
-                            d, key, vendor, src: p.name, prod: prod ? (prod.productCode || prod.sid) : '',
+                            d, key, vendor, src: p.name, prod: prod ? (prod.productCode || prod.sid) : '', sid: prod && prod.sid ? String(prod.sid) : '',   // [신규 2026-12-27] sid — 링크 글(moket.store/?p=)
                             name: sv.n || srcThShort([p.disp, p.name, prod && prod.name]),
                             // [수정 2026-10-16] 수식어 = 섬네일 창에서 고친 것 → 상품등록 수식어(nameLead) → 밴드 설명글 (사장님 요청 — 상품등록 수식어가 안 나왔다)
                             mod: sv.m != null ? sv.m : (String((prod && prod.nameLead) || '').replace(/\s+/g, ' ').trim() || (r[0] === 'sada' ? '' : srcThModFrom(band && band.ds, prod && prod.name))),
@@ -6163,7 +6163,7 @@
                                 '<div class="ck"><label class="cl" title="' + srcEsc(it.closedWhy || '직접 켜기') + '"><input type="checkbox" data-f="closed"' + (it.closed ? ' checked' : '') + '>주문마감</label>' +
                                 (it.sun ? '<label class="cl sun" title="' + srcEsc(it.sun) + ' — 그림에 빨갛게 넣기"><input type="checkbox" data-f="sunOn"' + (it.sunOn ? ' checked' : '') + '>' + (it.dlDay === 6 ? '토' : '일') + '요일 주문마감</label>' : '') + '</div></div>').join('') + '</div>';   // [수정 2026-10-16] 체크 칸은 오른쪽 고정 너비 · 일요일 주문마감은 주문마감 밑 (줄 맞춤, 사장님 요청)
                         });
-                        h += '<div class="go"><button type="button" data-act="make" class="pri">🖼 6장 만들기</button></div>';
+                        h += '<div class="go"><button type="button" data-act="make" class="pri">🖼 6장 만들기</button><button type="button" data-act="links">🔗 링크 글 복사</button></div>';   // [신규 2026-12-27] 링크 글 (사장님 요청)
                     }
                     if (T.imgs.length) {
                         h += '<div class="out"><div class="k">그림을 길게 누르거나(휴대폰) 눌러서 하나씩 받을 수 있어요</div><div class="g">' +
@@ -6230,10 +6230,38 @@
                         return;
                     }
                     if (a === 'zoom') { srcThZoom(T.imgs, +b.dataset.i || 0); return; }   // [신규 2026-10-31]
+                    if (a === 'links') { srcThCopyLinks(); return; }   // [신규 2026-12-27]
                     if (a === 'zip') {
                         const zip = new JSZip(); T.imgs.forEach(m => zip.file(m.name, m.blob));
                         const blob = await zip.generateAsync({ type: 'blob' }), u = URL.createObjectURL(blob), l = document.createElement('a');
                         l.href = u; l.download = 'MOKET_섬네일_' + T.wk.replace(/-/g, '') + '.zip'; document.body.appendChild(l); l.click(); l.remove(); setTimeout(() => URL.revokeObjectURL(u), 5000);
+                    }
+                }
+                /* [신규 2026-12-27] 섬네일과 같이 카톡에 보낼 링크 글 (사장님 요청) — 요일별로 상품 이름·가격·바로가기 주소(moket.store/?p=노출번호).
+                   넣기 체크한 것만, 주문마감 켠 것은 뺀다. 등록 상품이 없으면(노출번호 없음) 이름만 */
+                function srcThLinksText() {
+                    const T = gSrcTh; if (!T) return '';
+                    const dw = d => '일월화수목금토'[new Date(d + 'T00:00:00').getDay()];
+                    const out = [];
+                    T.days.forEach(d => {
+                        const its = T.items.filter(it => it.d === d && it.on && !it.closed); if (!its.length) return;
+                        out.push((out.length ? '\n' : '') + '📅 ' + srcThMd(d) + ' (' + dw(d) + ') 픽업');
+                        its.forEach(it => {
+                            const pr = it.price ? ' ' + it.price.replace('~', '') + '원' + (it.price.includes('~') ? '~' : '') : '';
+                            out.push('▪ ' + String(it.name || it.src || '').trim() + pr);
+                            if (it.sid) out.push('https://moket.store/?p=' + encodeURIComponent(it.sid));
+                        });
+                    });
+                    return out.join('\n');
+                }
+                async function srcThCopyLinks() {
+                    const t = srcThLinksText(); if (!t) return showToast('넣을 상품이 없어요');
+                    try { await navigator.clipboard.writeText(t); showToast('🔗 링크 글을 복사했어요 — 카톡에 붙여 넣으세요'); }
+                    catch (e) {   // 복사가 막히면 글 상자를 띄워 직접 복사
+                        const w = document.createElement('div'); w.style.cssText = 'position:fixed;inset:0;z-index:10080;background:rgba(15,23,42,.5);display:flex;align-items:center;justify-content:center;padding:16px';
+                        w.innerHTML = '<div style="background:#fff;border-radius:14px;padding:14px;width:100%;max-width:520px"><b>링크 글 — 길게 눌러 복사하세요</b><textarea style="width:100%;height:50vh;margin-top:8px;box-sizing:border-box;font-size:13px">' + srcEsc(t) + '</textarea><button type="button" style="margin-top:8px;width:100%;padding:10px;border-radius:10px;border:1px solid #cbd5e1;background:#fff;font-weight:800">닫기</button></div>';
+                        w.onclick = ev => { if (ev.target === w || ev.target.tagName === 'BUTTON') w.remove(); };
+                        document.body.appendChild(w); const ta = w.querySelector('textarea'); ta.focus(); ta.select();
                     }
                 }
                 function srcThStyle() {
