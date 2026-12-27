@@ -9301,7 +9301,11 @@
                     <!-- 4줄: 값 두 칸 (매출=포스·계좌이체 / 매입·지출=항목·금액) -->
                     <div id="ms-fields" style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
                         <div id="ms-f1">
-                            <label id="ms-f1-label" style="display:block; font-size:11.5px; font-weight:800; color:#475569; margin-bottom:5px;">💳 포스</label>
+                            <!-- [신규 2026-12-27] 포스 옆 '픽업 제외' 체크 (사장님 요청) — 달력에 🚫픽업 으로 보인다 -->
+                            <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; margin-bottom:5px;">
+                                <label id="ms-f1-label" style="display:block; font-size:11.5px; font-weight:800; color:#475569;">💳 포스</label>
+                                <label id="ms-nopick-wrap" style="font-size:11.5px; font-weight:800; color:#475569; cursor:pointer; white-space:nowrap;"><input type="checkbox" id="ms-nopick" style="vertical-align:-2px; margin:0 3px 0 0;">픽업 제외</label>
+                            </div>
                             <input type="number" id="ms-pos" min="0" placeholder="0" class="form-control" style="width:100%; height:40px; padding:8px 10px; border:1.5px solid #cbd5e1; border-radius:9px; font-size:13px; font-weight:700; box-sizing:border-box;">
                             <input type="text" id="ms-exp-title" placeholder="예: 월세, 전기세" class="form-control" style="display:none; width:100%; height:40px; padding:8px 10px; border:1.5px solid #cbd5e1; border-radius:9px; font-size:13px; font-weight:700; box-sizing:border-box;">
                         </div>
@@ -44563,6 +44567,7 @@ ${oneDay ? '' : ((!vs.visitDays && vs.days && vs.days[0] < VISIT_START)
             const v = manualSales[dateKey] || {};
             document.getElementById('ms-pos').value = (v.pos != null ? v.pos : '');
             document.getElementById('ms-transfer').value = (v.transfer != null ? v.transfer : '');
+            { const nb = document.getElementById('ms-nopick'); if (nb) nb.checked = !!v.noPickup; }   // [신규 2026-12-27]
             closeManualSaleCalendar();
             document.getElementById('ms-pos')?.focus();
         }
@@ -44677,6 +44682,7 @@ ${oneDay ? '' : ((!vs.visitDays && vs.days && vs.days[0] < VISIT_START)
 
                 if (pos || tr) {
                     html += `<div style="font-size:11.5px; font-weight:800; color:#0284c7; margin:4px 0 6px;">💰 매출</div>`;
+                    if (sale.noPickup) html += `<div style="margin:0 0 6px; font-size:11.5px; font-weight:800; color:#64748b;">🚫 픽업 제외</div>`;   // [신규 2026-12-27]
                     if (pos) html += row('💳 포스', '#0284c7', pos, editBtn(`pickManualSaleDay('${day}')`));
                     if (tr) html += row('🏦 계좌이체', '#7c3aed', tr, editBtn(`pickManualSaleDay('${day}')`));
                 }
@@ -44788,6 +44794,7 @@ ${oneDay ? '' : ((!vs.visitDays && vs.days && vs.days[0] < VISIT_START)
                             + `<span style="flex:0 0 64px; color:${dow === 0 ? '#dc2626' : dow === 6 ? '#2563eb' : '#0f172a'};">${m}/${d} (${w})</span>`
                             + `<span style="flex:1; min-width:0; display:flex; flex-wrap:wrap; gap:4px 10px;">`
                             + (saleSum ? `<span style="color:#0284c7;">매출 ${saleSum.toLocaleString()}원 <small style="color:#94a3b8; font-weight:700;">(💳 ${pos.toLocaleString()} · 🏦 ${tr.toLocaleString()})</small></span>` : '')
+                            + (v && v.noPickup ? `<span style="color:#64748b;">🚫 픽업 제외</span>` : '')
                             + (buySum ? `<span style="color:#d97706;">매입 ${buySum.toLocaleString()}원</span>` : '')
                             + (eb.exp ? `<span style="color:#dc2626;">지출 ${eb.exp.toLocaleString()}원</span>` : '')
                             + `</span><span style="flex:0 0 auto; color:#94a3b8;">${open ? '▾' : '▸'}</span></div>`
@@ -44798,6 +44805,7 @@ ${oneDay ? '' : ((!vs.visitDays && vs.days && vs.days[0] < VISIT_START)
                 html += `<div class="${cls}" onclick="${click}" title="${tip}">`
                     + `<div class="ms-cal-day">${d}</div>`
                     + (saleSum ? `<div style="color:#0284c7;">${gShortWon(saleSum)}</div>` : '')
+                    + (v && v.noPickup ? `<div style="color:#64748b;">🚫픽업</div>` : '')   // [신규 2026-12-27] 픽업 제외
                     + (buySum ? `<div style="color:#d97706;">${gShortWon(buySum)}</div>` : '')
                     + (eb.exp ? `<div style="color:#dc2626;">${gShortWon(eb.exp)}</div>` : '')
                     + `</div>`;
@@ -44845,6 +44853,7 @@ ${oneDay ? '' : ((!vs.visitDays && vs.days && vs.days[0] < VISIT_START)
             const v = manualSales[monthKey] || {};
             document.getElementById('ms-pos').value = (v.pos != null ? v.pos : '');
             document.getElementById('ms-transfer').value = (v.transfer != null ? v.transfer : '');
+            { const nb = document.getElementById('ms-nopick'); if (nb) nb.checked = !!v.noPickup; }   // [신규 2026-12-27]
             closeManualSaleCalendar();
         }
 
@@ -44902,12 +44911,16 @@ ${oneDay ? '' : ((!vs.visitDays && vs.days && vs.days[0] < VISIT_START)
             try {
                 const body = { updatedAt: Date.now() };
                 if (hasPos) body.pos = pos;
+                // [신규 2026-12-27] 픽업 제외 — 포스를 적을 때 같이 저장 (끄면 지운다)
+                if (hasPos) body.noPickup = document.getElementById('ms-nopick')?.checked ? true : null;
                 if (hasTr) body.transfer = transfer;
                 const res = await fetch(`${FIREBASE_DB_URL}manual_sales/${key}.json`, {
                     method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
                 });
                 if (!res.ok) throw new Error('저장 실패 ' + res.status);
                 manualSales[key] = { ...(manualSales[key] || {}), ...body };   // 안 건드린 칸은 그대로 둔다
+                if (manualSales[key].noPickup == null) delete manualSales[key].noPickup;
+                { const nb = document.getElementById('ms-nopick'); if (nb) nb.checked = false; }
                 document.getElementById('ms-pos').value = '';
                 document.getElementById('ms-transfer').value = '';
                 // 적어 넣은 칸만 알려 준다 (건드리지 않은 칸을 저장했다고 하면 헷갈린다)
@@ -44945,6 +44958,7 @@ ${oneDay ? '' : ((!vs.visitDays && vs.days && vs.days[0] < VISIT_START)
 
             const show = (id, on) => { const e = document.getElementById(id); if (e) e.style.display = on ? '' : 'none'; };
             show('ms-pos', isSale);
+            show('ms-nopick-wrap', isSale);   // [신규 2026-12-27]
             /* 계좌이체 칸 + 불러오기 단추를 함께 여닫는다.
                [버그수정] show()는 보일 때 display를 ''로 되돌려 놓아, 이 줄에 준 flex가 지워지고
                단추가 아랫줄로 떨어졌다. 여기서는 flex를 직접 넣어 준다. */
@@ -47874,7 +47888,7 @@ var adjustFontSize = ${gPtAdjustFontSize.toString()};
                 <span id="ms-cal-x" onclick="closeManualSaleCalendar()" style="flex:0 0 auto; font-size:24px; font-weight:800; color:#94a3b8; cursor:pointer; line-height:1; margin-left:2px;">&times;</span>
             </div>
             <div id="ms-cal-legend" style="padding:8px 14px 0; font-size:11px; font-weight:700; color:#94a3b8;">
-                <span style="color:#0284c7;">■ 매출</span> &nbsp; <span style="color:#d97706;">■ 매입(발주 포함)</span> &nbsp; <span style="color:#dc2626;">■ 지출</span>
+                <span style="color:#0284c7;">■ 매출</span> &nbsp; <span style="color:#d97706;">■ 매입(발주 포함)</span> &nbsp; <span style="color:#dc2626;">■ 지출</span> &nbsp; <span style="color:#64748b;">🚫픽업 = 픽업 제외</span>
                 &nbsp;/&nbsp; 금액이 적힌 날을 누르면 무엇으로 이뤄졌는지 볼 수 있습니다.
             </div>
             <div id="ms-cal-body" style="overflow-y:auto; padding:10px 14px 14px; -webkit-overflow-scrolling:touch;"></div>
