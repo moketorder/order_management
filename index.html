@@ -48148,6 +48148,27 @@ var adjustFontSize = ${gPtAdjustFontSize.toString()};
         }
         function paint(el) { const w = wrap(el); if (w) w.classList.toggle('has-val', !!el.value); }
         ['focusin', 'input', 'keyup', 'change'].forEach(t => document.addEventListener(t, ev => { if (isSearch(ev.target)) paint(ev.target); }, true));
+        /* [신규 2026-12-27] 한글을 쓰다가(글자가 아직 조합 중일 때) 다른 곳·다른 창을 누르면 마지막 글자가 지워지던 것 (사장님 지적 — '떡볶'이 '떡'으로).
+           조합 중 값을 기억해 두었다가, 칸에서 커서가 빠지며 끝 글자 하나만 사라졌으면 되살리고 찾기를 다시 돌린다 */
+        let comp = null;   // { el, v, t }
+        document.addEventListener('input', ev => {
+            const el = ev.target; if (!isSearch(el)) return;
+            if (ev.isComposing) comp = { el, v: el.value, t: Date.now() };
+            else if (comp && comp.el === el && el.value !== comp.v) comp = null;   // 조합이 끝난 뒤 직접 지운 것은 그대로
+        }, true);
+        const fixLost = el => setTimeout(() => {
+            const c = comp; if (!c || c.el !== el) return;
+            if (Date.now() - c.t > 1500) { comp = null; return; }
+            if (document.activeElement === el && document.hasFocus()) return;   // 칸에 그대로 있으면(지우개로 지운 것) 손대지 않는다
+            comp = null;
+            if (el.value.length === c.v.length - 1 && c.v.startsWith(el.value)) {
+                el.value = c.v;
+                ['input', 'keyup'].forEach(t => el.dispatchEvent(new Event(t, { bubbles: true })));
+            }
+        }, 30);
+        document.addEventListener('compositionend', ev => { if (isSearch(ev.target)) fixLost(ev.target); }, true);
+        document.addEventListener('focusout', ev => { if (isSearch(ev.target)) fixLost(ev.target); }, true);
+        window.addEventListener('blur', () => { if (comp) fixLost(comp.el); });
         // 값이 이미 들어 있는 검색칸(다시 그려진 창 등)도 ✕ 가 보이게 — 화면이 바뀔 때 살핀다
         let raf = 0;
         new MutationObserver(() => {
