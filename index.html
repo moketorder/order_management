@@ -14194,7 +14194,7 @@
                                     </label>
                                 </td>
                                 <td class="item-name-cell">${gWcNameHtml(it)} <span class="order-time-label">${formatOrderTime(it.timestamp)}</span>${gShopNoteAdm(it)}${gFreshDriftBadge(it)}${it.paid === true || it.paid === "true" ? `<span class="paid-badge">💵 입금완료</span>` : ''}${gOptionLines(it.optionText, { cls: 'order-option-text' })}</td>
-                                <td style="width:70px;"><strong class="${qtyClass}">${qtyNum}</strong>개</td>
+                                <td style="width:70px;"><span ${isCanceled ? '' : `onclick="gOrderQtyEdit('${escapeArg(customer.phone)}', '${escapeArg(it.orderKey)}')" title="눌러서 수량 바꾸기" style="cursor:pointer; border-bottom:1px dashed #93c5fd;"`}><strong class="${qtyClass}">${qtyNum}</strong>개</span>${it.qtyOrig != null && +it.qtyOrig !== qtyNum ? `<div style="font-size:10.5px; color:#94a3b8; font-weight:700;">원래 ${it.qtyOrig}개</div>` : ''}</td>
                                 <td style="width:100px;">${parseInt(it.price || 0).toLocaleString()}원</td>
                                 <td style="width:100px;"><strong>${parseInt(it.total || 0).toLocaleString()}원</strong></td>
                                 <td style="width:120px; text-align:center;">
@@ -14216,7 +14216,7 @@
                                 </div>
                                 <div class="mobile-item-middle">
                                     <span>단가: ${parseInt(it.price || 0).toLocaleString()}원</span>
-                                    <span>수량: <strong class="${qtyClass}">${qtyNum}</strong>개</span>
+                                    <span ${isCanceled ? '' : `onclick="gOrderQtyEdit('${escapeArg(customer.phone)}', '${escapeArg(it.orderKey)}')" title="눌러서 수량 바꾸기" style="cursor:pointer; border-bottom:1px dashed #93c5fd;"`}>수량: <strong class="${qtyClass}">${qtyNum}</strong>개${it.qtyOrig != null && +it.qtyOrig !== qtyNum ? ` <small style="color:#94a3b8;">(원래 ${it.qtyOrig}개)</small>` : ''}</span>
                                     <span>합계: <strong>${parseInt(it.total || 0).toLocaleString()}원</strong></span>
                                 </div>
                             </div>
@@ -16217,6 +16217,7 @@
                     <h3 style="margin: 0 0 6px 0; font-size: 16px; font-weight: 800; color: #0f172a; text-align: center;">상품 상태 변경</h3>
                     <p style="margin: 0 0 16px 0; font-size: 13px; color: #64748b; text-align: center; font-weight: 600; word-break: break-all;">[${itemName}]</p>
                     <div>${optionsHtml}</div>
+                    ${isCanceled ? '' : `<button type="button" onclick="gOrderQtyEdit('${escapeArg(phone)}', '${escapeArg(orderKey)}')" style="width:100%; padding:12px 16px; margin-bottom:8px; border-radius:10px; border:1.5px dashed #93c5fd; background:#eff6ff; color:#1d4ed8; font-size:15px; font-weight:800; cursor:pointer; text-align:left;">✏️ 수량 변경</button>`}
                     <button type="button" onclick="document.getElementById('item-status-select-modal').remove()" style="
                         width: 100%; padding: 10px; border: 1px solid #cbd5e1; background: #f8fafc; color: #64748b;
                         font-size: 14px; font-weight: 700; border-radius: 8px; cursor: pointer; margin-top: 4px;
@@ -16258,6 +16259,73 @@
                 };
                 setTimeout(() => { const t = m.querySelector('#shop-note-text'); if (t) t.focus(); }, 50);
             });
+        }
+        /* [신규 2026-12-30] 주문 수량 바꾸기 + 이유 (사장님 요청).
+           수량 칸(또는 상태 창의 '✏️ 수량 변경')을 누르면 새 수량·이유·손님에게 보이기를 받는다.
+           합계 = 한 개 값(합계 ÷ 원래 수량, 옵션값 포함) × 새 수량. 처음 바꿀 때 원래 수량을 qtyOrig 에 남긴다.
+           이유는 취소·날짜 변경과 같은 shopNote(kind '수량 변경')로 적어, 켜면 손님 주문 내역에도 나온다. */
+        async function gOrderQtyEdit(phone, orderKey) {
+            const old = document.getElementById('item-status-select-modal'); if (old) old.remove();
+            const cleanPhone = String(phone || '').replace(/\D/g, '');
+            const t = rawOrders.find(it => (it.phone === phone || String(it.phone || '').replace(/\D/g, '') === cleanPhone) && it.orderKey === orderKey) || rawOrders.find(it => it.orderKey === orderKey);
+            if (!t) { showToast('주문을 못 찾았어요'); return; }
+            if (isSalesCanceled(t)) { showToast('취소된 주문은 수량을 바꿀 수 없어요'); return; }
+            const q0 = parseInt(t.qty) || 0, tot0 = parseInt(String(t.total || 0).replace(/,/g, '')) || 0, pr0 = parseInt(String(t.price || 0).replace(/,/g, '')) || 0;
+            if (q0 < 1) { showToast('수량이 없는 줄이에요'); return; }
+            const unit = q0 ? Math.round(tot0 / q0) : pr0;
+            const E = gEscapeHtml;
+            const a = await new Promise(res => {
+                const m = document.createElement('div');
+                m.style.cssText = 'position:fixed; inset:0; z-index:2147483400; background:rgba(15,23,42,.45); display:flex; align-items:center; justify-content:center; padding:16px; box-sizing:border-box;';
+                m.innerHTML = `<div style="background:#fff; border-radius:14px; padding:16px; width:100%; max-width:380px; display:flex; flex-direction:column; gap:10px; font-family:inherit;">
+                    <div style="font-size:15px; font-weight:900; color:#0f172a;">✏️ 수량 변경<div style="font-size:12px; color:#64748b; font-weight:700; margin-top:3px; word-break:keep-all;">${E((t.name || '') + ' · ' + (t.item || ''))}</div></div>
+                    <div style="display:flex; align-items:center; gap:8px;">
+                        <span style="font-size:13px; font-weight:800; color:#64748b; white-space:nowrap;">${q0}개 →</span>
+                        <button type="button" data-a="-" style="width:40px; height:40px; border:1.5px solid #cbd5e1; border-radius:9px; background:#fff; font-size:18px; font-weight:900; cursor:pointer;">−</button>
+                        <input id="oq-n" type="number" inputmode="numeric" min="1" value="${q0}" style="flex:1; min-width:0; height:40px; border:1.5px solid #2563eb; border-radius:9px; text-align:center; font-size:17px; font-weight:900; font-family:inherit;">
+                        <button type="button" data-a="+" style="width:40px; height:40px; border:1.5px solid #cbd5e1; border-radius:9px; background:#fff; font-size:18px; font-weight:900; cursor:pointer;">＋</button>
+                    </div>
+                    <div id="oq-sum" style="font-size:12.5px; font-weight:800; color:#334155;"></div>
+                    <textarea id="oq-why" rows="3" placeholder="이유 (안 적어도 돼요 · 예: 재고가 모자라서)" style="border:1.5px solid #cbd5e1; border-radius:8px; padding:8px 10px; font-size:14px; font-family:inherit; resize:vertical;"></textarea>
+                    <label style="display:flex; align-items:center; gap:8px; font-size:13px; font-weight:800; color:#334155; cursor:pointer;"><input type="checkbox" id="oq-show" style="width:18px; height:18px; position:static; opacity:1; appearance:auto; -webkit-appearance:checkbox; margin:0;">손님에게 이유 보이기</label>
+                    <div style="font-size:11.5px; color:#94a3b8; font-weight:700;">켜면 손님 주문서 주문 내역에 이유가 나와요.${t.paid === true || t.paid === 'true' ? '<br><b style="color:#d97706;">💵 이미 입금완료된 주문이에요 — 차액은 따로 챙겨 주세요.</b>' : ''}</div>
+                    <div style="display:flex; gap:8px;"><button type="button" data-a="ok" style="flex:1; height:40px; border:none; border-radius:9px; background:#2563eb; color:#fff; font-weight:900; font-size:14px; cursor:pointer;">바꾸기</button><button type="button" data-a="no" style="flex:1; height:40px; border:1.5px solid #cbd5e1; border-radius:9px; background:#fff; color:#475569; font-weight:800; font-size:14px; cursor:pointer;">그만두기</button></div>
+                </div>`;
+                document.body.appendChild(m);
+                const inp = m.querySelector('#oq-n'), sum = m.querySelector('#oq-sum');
+                const paint = () => { const n = parseInt(inp.value) || 0; sum.innerHTML = n >= 1 ? `합계 ${tot0.toLocaleString()}원 → <b style="color:#2563eb;">${(unit * n).toLocaleString()}원</b>` : '<span style="color:#dc2626;">1개 이상으로 적어 주세요 (빼려면 주문 취소)</span>'; };
+                inp.oninput = paint; paint();
+                const done = v => { m.remove(); res(v); };
+                m.onclick = e => {
+                    if (e.target === m) return done(null);
+                    const b = e.target.closest('[data-a]'); if (!b) return;
+                    const k = b.dataset.a;
+                    if (k === '-' || k === '+') { inp.value = Math.max(1, (parseInt(inp.value) || 0) + (k === '+' ? 1 : -1)); paint(); return; }
+                    if (k === 'no') return done(null);
+                    const n = parseInt(inp.value) || 0;
+                    if (n < 1) { showToast('1개 이상으로 적어 주세요'); return; }
+                    const text = String(m.querySelector('#oq-why').value || '').trim().slice(0, 200), show = m.querySelector('#oq-show').checked;
+                    if (show && !text) { showToast('손님에게 보이려면 이유를 적어 주세요'); return; }
+                    if (n === q0 && !text) return done(null);
+                    done({ n, note: text ? { text, show: !!show, kind: '수량 변경', at: Date.now(), from: q0, to: n } : null });
+                };
+                setTimeout(() => { inp.focus(); inp.select(); }, 50);
+            });
+            if (!a) return;
+            const phoneKey = t.firebasePhoneKey ? String(t.firebasePhoneKey).trim() : cleanPhone;
+            const body = {};
+            if (a.n !== q0) { body.qty = a.n; body.total = unit * a.n; if (t.qtyOrig == null) body.qtyOrig = q0; }
+            if (a.note) body.shopNote = a.note;
+            showLoader('수량 바꾸는 중...');
+            try {
+                const res = await gPatchOrder(phoneKey, t.orderKey, body, [{ phone: phoneKey, name: t.name || '', item: t.item || '', what: '수량', from: q0 + '개', to: a.n + '개', note: a.note ? a.note.text : '' }]);
+                if (!res.ok) throw new Error('저장 실패 ' + res.status);
+                Object.assign(t, body);
+                showToast(a.n !== q0 ? `수량을 ${q0}개 → ${a.n}개로 바꿨어요 (합계 ${(unit * a.n).toLocaleString()}원)` : '이유를 적었어요');
+                gKeepScroll(renderFilteredOrders);
+                if (typeof calRefreshIfOpen === 'function') calRefreshIfOpen();
+            } catch (e) { console.error(e); showToast('수량을 못 바꿨어요: ' + gErrKo(e)); }
+            finally { hideLoader(); }
         }
         async function selectItemStatus(phone, orderKey, newStatus) {
             const modal = document.getElementById('item-status-select-modal');
