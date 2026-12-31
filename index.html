@@ -21737,7 +21737,10 @@
                     </div></div>`;
                 const done = v => { box.remove(); document.removeEventListener('keydown', onKey, true); resolve(v); };
                 const onKey = e => { if (e.key === 'Escape') { e.stopPropagation(); done(false); } else if (e.key === 'Enter') { e.stopPropagation(); done(true); } };
-                box.addEventListener('click', e => { const b = e.target.closest('button[data-v]'); if (b) done(b.dataset.v === '1'); else if (e.target === box) done(false); });
+                /* [수정 2026-12-31] 아이폰에서 단추를 누른 손가락이 막 뜬 이 창 바깥(어두운 곳)에 한 번 더 눌려 바로 '취소'로 닫혔다
+                   (사장님 지적 — 🚚 전환이 안 됐다). 뜬 뒤 0.45초는 누름을 받지 않는다 */
+                const t0 = Date.now();
+                box.addEventListener('click', e => { if (Date.now() - t0 < 450) return; const b = e.target.closest('button[data-v]'); if (b) done(b.dataset.v === '1'); else if (e.target === box) done(false); });
                 document.addEventListener('keydown', onKey, true);
                 document.body.appendChild(box);
             });
