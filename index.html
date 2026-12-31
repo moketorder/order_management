@@ -2939,6 +2939,7 @@
                 <option value="픽업미입금">픽업미입금</option>
                 <option value="입금완료">입금완료</option>
                 <option value="일부">일부</option><!-- [신규 2026-12-31] 일부만 인쇄한 주문 카드 -->
+                <option value="미출">미출</option><!-- [신규 2026-12-31] 인쇄 안 한 주문 카드 -->
             </select>
 
             <!-- 분류 탭 (연도·월 고르기 + 일 탭) -->
@@ -12987,7 +12988,7 @@
         //  상태 탭 개수와 목록 필터가 같은 기준을 쓰도록 한 곳에 모았다.
         /* [신규 2026-12-31] 일부만 인쇄한 주문 카드 (사장님 요청 — '전체' 단추의 '일부') — 카드 오른쪽 위 '✅ 일부'와 같은 잣대:
            취소·배달비 줄을 빼고, 인쇄한 줄(printedAt)과 안 한 줄이 섞인 카드 */
-        function gPartPrintedCards(items){
+        function gPartPrintedCards(items, none){   // [수정 2026-12-31] none=true 면 한 줄도 인쇄 안 한 카드 ('미출')
             const m = new Map();
             (items || []).forEach(it => {
                 if (!it || isSalesCanceled(it) || gIsFeeRow(it)) return;
@@ -12996,7 +12997,7 @@
                 m.set(k, c);
             });
             const out = new Set();
-            m.forEach((c, k) => { if (c.p > 0 && c.p < c.n) out.add(k); });
+            m.forEach((c, k) => { if (none ? c.p === 0 : (c.p > 0 && c.p < c.n)) out.add(k); });
             return out;
         }
         function gCardKeyOf(item){
@@ -13080,6 +13081,7 @@
             const counts = {};
             Object.keys(sets).forEach(k => counts[k] = sets[k].size);
             counts['일부'] = gPartPrintedCards(items).size;   // [신규 2026-12-31]
+            counts['미출'] = gPartPrintedCards(items, true).size;
             const cur = document.getElementById('filterStatus').value;
             const COLORS = { all:'#475569', '대기':'#94a3b8', '입고':'#d97706', '미픽업':'#7c3aed', '미배달':'#059669', '취소':'#dc2626', '배달미입금':'#dc2626', '픽업미입금':'#db2777' };
             // [공통] 탭 버튼 마크업 — next는 눌렀을 때 적용할 상태값
@@ -13131,17 +13133,17 @@
             //  숫자는 항상 "대기 카드 수 / 전체 카드 수" (예: 2/6)로 보여 준다.
             /* [수정 2026-12-31] 전체 → 대기 → 일부(일부만 인쇄한 카드) → 전체 (사장님 요청) */
             const allTab = () => {
-                const onWait = (cur === '대기'), onPart = (cur === '일부');
-                const c = onPart ? '#0891b2' : onWait ? COLORS['대기'] : COLORS['all'];
+                const onWait = (cur === '대기'), onPart = (cur === '일부'), onNone = (cur === '미출');   // [수정 2026-12-31] + 미출(인쇄 안 한 주문)
+                const c = onNone ? '#be185d' : onPart ? '#0891b2' : onWait ? COLORS['대기'] : COLORS['all'];
                 return tabBtnHtml({
-                    active: (cur === 'all' || onWait || onPart),
+                    active: (cur === 'all' || onWait || onPart || onNone),
                     c,
-                    label: onPart ? '일부' : onWait ? '대기' : '전체',
-                    numText: onPart ? `${counts['일부']}/${counts['all']}` : `${counts['대기']}/${counts['all']}`,
+                    label: onNone ? '미출' : onPart ? '일부' : onWait ? '대기' : '전체',
+                    numText: onNone ? `${counts['미출']}/${counts['all']}` : onPart ? `${counts['일부']}/${counts['all']}` : `${counts['대기']}/${counts['all']}`,
                     zero: (counts['all'] === 0),
-                    next: (cur === 'all') ? '대기' : onWait ? '일부' : 'all',
+                    next: (cur === 'all') ? '대기' : onWait ? '일부' : onPart ? '미출' : 'all',
                     fill: true,
-                    title: '누를 때마다 전체 → 대기 → 일부(일부만 인쇄한 주문) → 전체'
+                    title: '누를 때마다 전체 → 대기 → 일부(일부만 인쇄한 주문) → 미출(인쇄 안 한 주문) → 전체'
                 });
             };
             /* [신규] 배미·픽미를 버튼 하나로 합쳐 토글한다: 배달미입금 → 픽업미입금 → 전체(해제).
@@ -13852,7 +13854,7 @@
                 buildOrderStatusTabs(filtered);
                 // [수정] '취소' 탭은 카드 전체가 취소된 건만 본다. 탭 숫자와 목록이 어긋나지 않도록 같은 기준을 쓴다.
                 const _fullCanceled = (statusFilter === '취소') ? gFullyCanceledCards(filtered) : null;
-                const _partPrinted = (statusFilter === '일부') ? gPartPrintedCards(filtered) : null;   // [신규 2026-12-31] 카드 통째로
+                const _partPrinted = (statusFilter === '일부' || statusFilter === '미출') ? gPartPrintedCards(filtered, statusFilter === '미출') : null;   // [신규 2026-12-31] 카드 통째로
                 window.__payHl = null;
                 const _allForCard = (statusFilter === '배달미입금') ? filtered.slice() : null;   // [신규 2026-11-11] 배미는 주문 한 건(손님 카드)을 다 보이고 미입금 줄만 칠한다 (사장님 요청)
                 if (statusFilter !== 'all') {
@@ -13861,7 +13863,7 @@
                         const actualShippingMethod = (item.shippingMethod === '배달주문' || (item.shippingMethod !== '매장픽업' && item.address && String(item.address).trim() !== "")) ? '배달주문' : '매장픽업';
                         const canceled = isSalesCanceled(item);
                         if (statusFilter === '취소') return _fullCanceled.has(gCardKeyOf(item));
-                        if (statusFilter === '일부') return _partPrinted.has(gCardKeyOf(item));
+                        if (statusFilter === '일부' || statusFilter === '미출') return _partPrinted.has(gCardKeyOf(item));
                         if (statusFilter === '대기') return status === '대기';
                         if (statusFilter === '입고') return status === '입고';
                         if (statusFilter === '픽업') return status === '픽업';
